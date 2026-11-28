@@ -211,6 +211,8 @@
   function rerender() { const y = $('m').scrollTop, w = window.scrollY; go(); $('m').scrollTop = y; window.scrollTo(0, w); }
   window.addEventListener('hashchange', () => { go(); $('m').scrollTop = 0; window.scrollTo(0, 0); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawSt && !$('dlg').open) AQ.dibujoCancelar(); });
+  document.addEventListener('click', (e) => { const sg = $('m-sug'); if (sg && !e.target.closest('#m-sw')) sg.innerHTML = ''; });
+  let sugTimer = null, sugSeq = 0, sugIdx = -1, sugItems = [];
   function dlg(t, c, b) { const d = $('dlg'); d.innerHTML = '<div class="hd"><b>' + t + '</b><button class="x" aria-label="Cerrar" onclick="AQ.cerrar()">×</button></div><div class="bd">' + c + '</div><div class="ft">' + (b || '<button class="btn sec" onclick="AQ.cerrar()">Cerrar</button>') + '</div>'; if (!d.open) d.showModal(); }
   const cerrar = () => { if ($('dlg').open) $('dlg').close(); document.body.classList.remove('print-recibo'); };
   const V = {}, A = {};
@@ -295,7 +297,7 @@
     tools += '</div>';
     let mapaExtra = '';
     if (enMapa && !drawSt) {
-      mapaExtra += '<div class="mapa-bar"><input class="inp" id="m-q" placeholder="Buscar ciudad, dirección o pegar link de Google Maps…" onkeydown="if(event.key===\'Enter\')AQ.buscarMapa()"><button class="btn sec sm" type="button" onclick="AQ.buscarMapa()">' + ico('search') + ' Buscar</button><button class="btn sec sm" type="button" onclick="AQ.miUbicacion()" title="Usar GPS de este equipo">' + ico('current-location') + ' Mi ubicación</button><button class="btn sec sm" type="button" onclick="AQ.guardarVistaMapa()" title="Guardar este zoom y centro como vista inicial">' + ico('pin') + ' Fijar vista</button></div>';
+      mapaExtra += '<div class="mapa-bar"><div class="mapa-search" id="m-sw"><span class="s-ic">' + ico('search') + '</span><input class="inp" id="m-q" autocomplete="off" placeholder="Escribe un lugar, dirección, inquilino o pega link de Google Maps…" oninput="AQ.sugMapa(this.value)" onkeydown="AQ.keyMapa(event)" onfocus="if(this.value.trim())AQ.sugMapa(this.value)"><button class="s-cl" type="button" aria-label="Limpiar" onclick="AQ.limpiarBusq()">×</button><div class="mapa-sug" id="m-sug"></div></div><button class="btn sec sm" type="button" onclick="AQ.miUbicacion()" title="Usar GPS de este equipo">' + ico('current-location') + ' Mi ubicación</button><button class="btn sec sm" type="button" onclick="AQ.guardarVistaMapa()" title="Guardar este zoom y centro como vista inicial">' + ico('pin') + ' Fijar vista</button></div>';
     }
     if (enMapa && drawSt) {
       mapaExtra += '<div class="mapa-draw" id="draw-bar">' + ico('polygon') + ' <span id="draw-msg">' + textoGuiaDibujo() + '</span><span class="sp"></span>' +
@@ -595,6 +597,139 @@
       const p = prop(S.propSel); if (!mapInst) return;
       const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom();
       save(); toast('Vista inicial guardada');
+    },
+    limpiarBusq() {
+      const el = $('m-q'), sw = $('m-sw'), sg = $('m-sug');
+      if (el) { el.value = ''; el.focus(); }
+      if (sw) sw.classList.remove('has-v');
+      if (sg) sg.innerHTML = '';
+      sugItems = []; sugIdx = -1;
+    },
+    sugMapa(raw) {
+      const q = String(raw || '').trim();
+      const sw = $('m-sw'), sg = $('m-sug');
+      if (sw) sw.classList.toggle('has-v', !!q);
+      clearTimeout(sugTimer);
+      if (!sg) return;
+      if (!q) { sg.innerHTML = ''; sugItems = []; sugIdx = -1; return; }
+      const direct = parseCoords(q);
+      if (direct) {
+        // Si pegó un link largo de Google Maps con coordenadas, ir directo al instante
+        if (/google\.com\/maps|maps\.google/i.test(q)) {
+          sg.innerHTML = ''; AQ.irCoords(direct[0], direct[1], 'Ubicación de Google Maps centrada'); return;
+        }
+        sugItems = [{ kind: 'coord', lat: direct[0], lng: direct[1], label: direct[0].toFixed(5) + ', ' + direct[1].toFixed(5) }];
+        sugIdx = 0;
+        sg.innerHTML = '<button type="button" class="on" onclick="AQ.elegirSug(0)">' + ico('map-pin') + '<span><b>Ir a estas coordenadas</b><small>' + esc(sugItems[0].label) + '</small></span></button>';
+        return;
+      }
+      // 1) Coincidencias instantáneas en propiedades, espacios e inquilinos propios
+      const ql = q.toLowerCase();
+      const locales = [];
+      S.props.forEach((pr) => {
+        if (pr.nombre.toLowerCase().includes(ql) || (pr.dir || '').toLowerCase().includes(ql)) {
+          locales.push({ kind: 'prop', pId: pr.id, title: pr.nombre, sub: pr.dir || pr.tipo || 'Propiedad' });
+        }
+      });
+      S.unidades.forEach((u) => {
+        const c = activoDe(u.id); const iq = c ? inq(c.inq) : null;
+        if (u.nombre.toLowerCase().includes(ql) || (iq && iq.nombre.toLowerCase().includes(ql))) {
+          const pr = prop(u.prop);
+          locales.push({ kind: 'unit', pId: u.prop, uId: u.id, title: u.nombre + (iq ? ' · ' + iq.nombre : ''), sub: pr ? pr.nombre : '' });
+        }
+      });
+      const topLocal = locales.slice(0, 3);
+      const paint = (remotos, cargando) => {
+        if (!$('m-sug') || ($('m-q') && $('m-q').value.trim() !== q)) return;
+        sugItems = topLocal.concat(remotos);
+        sugIdx = sugItems.length ? 0 : -1;
+        let h = '';
+        if (topLocal.length) {
+          h += '<div class="sg-h">En tus alquileres</div>' + topLocal.map((it, i) => '<button type="button" class="' + (i === 0 ? 'on' : '') + '" data-si="' + i + '" onclick="AQ.elegirSug(' + i + ')">' + ico(it.kind === 'prop' ? 'building' : 'door') + '<span><b>' + esc(it.title) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span></button>').join('');
+        }
+        if (remotos.length) {
+          h += '<div class="sg-h">Lugares en el mapa</div>' + remotos.map((it, k) => {
+            const idx = topLocal.length + k;
+            return '<button type="button" class="' + (idx === 0 ? 'on' : '') + '" data-si="' + idx + '" onclick="AQ.elegirSug(' + idx + ')">' + ico('map-pin') + '<span><b>' + esc(it.title) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span></button>';
+          }).join('');
+        } else if (cargando && q.length >= 2) {
+          h += '<div class="sg-h">Buscando lugares…</div>';
+        }
+        const gmSearch = 'https://www.google.com/maps/search/' + encodeURIComponent(q);
+        h += '<a class="sg-gm" href="' + gmSearch + '" target="_blank" rel="noopener">' + ico('map-search') + '<span>Buscar «' + esc(q.slice(0, 32)) + '» en Google Maps ↗<small>Ábrelo allá, copia el link de arriba y pégalo aquí para ir exacto</small></span></a>';
+        $('m-sug').innerHTML = h;
+      };
+      paint([], q.length >= 2);
+      if (q.length < 2) return;
+      const mySeq = ++sugSeq;
+      sugTimer = setTimeout(async () => {
+        const p = prop(S.propSel); const ct = mapInst ? mapInst.getCenter() : { lat: p.mapa.lat, lng: p.mapa.lng };
+        let rem = [];
+        try {
+          const url = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest?f=json&maxSuggestions=5&location=' + ct.lng.toFixed(4) + ',' + ct.lat.toFixed(4) + '&text=' + encodeURIComponent(q);
+          const r = await fetch(url); const d = await r.json();
+          if (mySeq !== sugSeq) return;
+          rem = ((d && d.suggestions) || []).map((s) => {
+            const parts = s.text.split(',');
+            return { kind: 'arcgis', text: s.text, magicKey: s.magicKey, title: parts[0].trim(), sub: parts.slice(1).join(',').trim() };
+          });
+        } catch (e) { /* fallback below */ }
+        if (!rem.length) {
+          try {
+            const r2 = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=4&q=' + encodeURIComponent(q));
+            const d2 = await r2.json();
+            if (mySeq !== sugSeq) return;
+            rem = (d2 || []).map((x) => {
+              const parts = (x.display_name || '').split(',');
+              return { kind: 'coord', lat: +parseFloat(x.lat).toFixed(6), lng: +parseFloat(x.lon).toFixed(6), title: parts[0].trim(), sub: parts.slice(1, 4).join(',').trim() };
+            });
+          } catch (e) { /* */ }
+        }
+        if (mySeq === sugSeq) paint(rem, false);
+      }, 180);
+    },
+    keyMapa(ev) {
+      const sg = $('m-sug');
+      if (ev.key === 'Escape') { if (sg) sg.innerHTML = ''; return; }
+      if (!sugItems.length) { if (ev.key === 'Enter') { ev.preventDefault(); AQ.buscarMapa(); } return; }
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        sugIdx = (sugIdx + (ev.key === 'ArrowDown' ? 1 : sugItems.length - 1)) % sugItems.length;
+        if (sg) sg.querySelectorAll('button[data-si]').forEach((b) => b.classList.toggle('on', +b.dataset.si === sugIdx));
+        return;
+      }
+      if (ev.key === 'Enter') { ev.preventDefault(); AQ.elegirSug(sugIdx >= 0 ? sugIdx : 0); }
+    },
+    irCoords(lat, lng, msg) {
+      const p = prop(S.propSel);
+      p.mapa.lat = +lat.toFixed(6); p.mapa.lng = +lng.toFixed(6); p.mapa.zoom = 18; save();
+      if (mapInst) mapInst.setView([p.mapa.lat, p.mapa.lng], 18);
+      if ($('m-sug')) $('m-sug').innerHTML = '';
+      toast(msg || 'Ubicación centrada');
+    },
+    async elegirSug(idx) {
+      const it = sugItems[idx]; if (!it) return;
+      if ($('m-sug')) $('m-sug').innerHTML = '';
+      if (it.kind === 'coord') return AQ.irCoords(it.lat, it.lng, 'Ubicado: ' + (it.title || it.label));
+      if (it.kind === 'prop') {
+        const pr = prop(it.pId); if (pr && pr.mapa) pr.mapa.activo = true;
+        return AQ.verPlano(it.pId);
+      }
+      if (it.kind === 'unit') {
+        const pr = prop(it.pId); if (pr && pr.mapa) pr.mapa.activo = true;
+        if (S.propSel !== it.pId) return AQ.verPlano(it.pId, it.uId);
+        return AQ.selU(it.uId);
+      }
+      if (it.kind === 'arcgis') {
+        if ($('m-q')) $('m-q').value = it.title + (it.sub ? ', ' + it.sub : '');
+        try {
+          const url = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=1&SingleLine=' + encodeURIComponent(it.text) + (it.magicKey ? '&magicKey=' + encodeURIComponent(it.magicKey) : '');
+          const r = await fetch(url); const d = await r.json();
+          const c = d && d.candidates && d.candidates[0];
+          if (c && c.location) return AQ.irCoords(c.location.y, c.location.x, 'Ubicado: ' + it.title);
+        } catch (e) { /* */ }
+        AQ.buscarMapa();
+      }
     },
     async buscarMapa() {
       const el = $('m-q'); const q = el ? el.value.trim() : ''; if (!q) return toast('Escribe una dirección o pega un link de Google Maps', true);
