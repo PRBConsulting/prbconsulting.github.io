@@ -19,8 +19,9 @@
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const nomMes = (ym) => MESES[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
   const fdia = (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
-  const nf = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const nf0 = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 });
+  const LOC = (window.PRB && PRB.loc) || 'es-VE';
+  const nf = new Intl.NumberFormat(LOC, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nf0 = new Intl.NumberFormat(LOC, { maximumFractionDigits: 0 });
   const r2 = (v) => Math.round((+v + Number.EPSILON) * 100) / 100;
   const num = (v) => { let s = String(v ?? '').trim(); if (!s) return NaN; if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const x = parseFloat(s); return isFinite(x) ? x : NaN; };
   const usd = (v) => (v < 0 ? '−$' : '$') + nf.format(Math.abs(r2(v)));

@@ -8,25 +8,25 @@
   if (!app) return;
   const KEY = 'prb-tour-' + app;
   const css = `
-#tr-spot{position:fixed;z-index:2147483000;border-radius:12px;box-shadow:0 0 0 9999px rgba(30,38,24,.55),0 0 0 3px #C9A75A;pointer-events:none;transition:all .25s ease}
-#tr-bub{position:fixed;z-index:2147483001;width:min(330px,calc(100vw - 24px));background:#fff;color:#1E2618;border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.28);padding:16px 16px 12px;font:15px/1.5 Inter,system-ui,sans-serif}
-#tr-bub b{display:block;font:600 21px 'Cormorant Garamond',Georgia,serif;margin:0 0 4px;color:#1E2618}
-#tr-bub p{margin:0 0 10px;color:#5C6352}
+#tr-spot{position:fixed;z-index:2147483000;border-radius:12px;box-shadow:0 0 0 9999px rgba(24,24,27,.52),0 0 0 3px #D0AF63;pointer-events:none;transition:all .25s ease}
+#tr-bub{position:fixed;z-index:2147483001;width:min(330px,calc(100vw - 24px));background:#fff;color:#18181B;border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.22);padding:16px 16px 12px;font:14.5px/1.5 Inter,system-ui,sans-serif}
+#tr-bub b{display:block;font:700 17px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-.015em;margin:0 0 4px;color:#18181B}
+#tr-bub p{margin:0 0 10px;color:#6E6D68}
 #tr-bub .tr-f{display:flex;align-items:center;gap:8px}
-#tr-bub .tr-n{font-size:12px;color:#5C6352;margin-right:auto}
-#tr-bub button{font:600 13px Inter,sans-serif;border-radius:6px;padding:7px 12px;cursor:pointer;border:1px solid #DDD7C8;background:#fff;color:#1E2618}
-#tr-bub button.tr-p{background:#33402A;border-color:#33402A;color:#FAF8F3}
-#tr-bub .tr-w{font-size:12px;color:#7A5F1F;font-weight:600}
+#tr-bub .tr-n{font-size:12px;color:#6E6D68;margin-right:auto}
+#tr-bub button{font:600 13px Inter,sans-serif;border-radius:6px;padding:7px 12px;cursor:pointer;border:1px solid #E5E2DA;background:#fff;color:#18181B}
+#tr-bub button.tr-p{background:#2F3E28;border-color:#2F3E28;color:#FFFFFF}
+#tr-bub .tr-w{font-size:12px;color:#856620;font-weight:600}
 #tr-bub .tr-ar{position:absolute;width:14px;height:14px;background:#fff;transform:rotate(45deg);left:calc(50% - 7px)}
-#tr-dim{position:fixed;inset:0;z-index:2147483000;background:rgba(11,31,58,.55)}
-#tr-go{position:fixed;right:14px;bottom:14px;z-index:2147482000;background:#33402A;color:#FAF8F3;border:0;border-radius:12px;padding:10px 16px;font:600 14px Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer}
-#tr-go:hover{background:#27321F}
-#tr-menu{position:fixed;right:14px;bottom:62px;z-index:2147482001;background:#fff;border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.25);padding:10px;width:min(320px,calc(100vw - 28px));font:14px Inter,sans-serif}
-#tr-menu b{display:block;padding:4px 8px 8px;color:#1E2618;font:600 20px 'Cormorant Garamond',Georgia,serif}
-#tr-menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 8px;border-radius:6px;cursor:pointer;font:inherit;color:#1E2618}
-#tr-menu button:hover{background:#F2EFE7}
-#tr-menu button small{display:block;color:#5C6352}
-@media(max-width:860px){#tr-go,#tr-menu{right:auto;left:14px}}
+#tr-dim{position:fixed;inset:0;z-index:2147483000;background:rgba(24,24,27,.52)}
+#tr-go{position:fixed;right:14px;bottom:14px;z-index:2147482000;background:#18181B;color:#FFFFFF;border:0;border-radius:999px;padding:8px 14px;font:600 13px Inter,sans-serif;box-shadow:0 4px 14px rgba(24,24,27,.20);cursor:pointer}
+#tr-go:hover{background:#2F3E28}
+#tr-menu{position:fixed;right:14px;bottom:56px;z-index:2147482001;background:#fff;border:1px solid #E5E2DA;border-radius:16px;box-shadow:0 12px 36px rgba(24,24,27,.18);padding:10px;width:min(310px,calc(100vw - 24px));font:13.5px Inter,sans-serif}
+#tr-menu b{display:block;padding:4px 8px 8px;color:#18181B;font:700 16px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-.015em}
+#tr-menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px;border-radius:6px;cursor:pointer;font:inherit;color:#18181B}
+#tr-menu button:hover{background:#F4F2ED}
+#tr-menu button small{display:block;color:#6E6D68}
+@media(max-width:860px){#tr-go{right:auto;left:12px;bottom:12px;padding:7px 11px;font-size:12px}#tr-menu{right:auto;left:12px;bottom:52px}}
 @media print{#tr-go,#tr-menu,#tr-spot,#tr-bub,#tr-dim{display:none!important}}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const $ = (s, r) => (r || document).querySelector(s);
