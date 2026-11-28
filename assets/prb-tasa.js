@@ -47,7 +47,7 @@
   function tag(S) {
     if (en()) return '';
     const m = S.tasaModo || 'oficial';
-    return '<small style="display:block;color:#B7BBA8;margin-top:2px">' + (m === 'manual' ? 'Manual · la escribiste tú' : (m === 'paralelo' ? 'Paralelo' : 'BCV') + ' · se actualiza sola') + '</small>';
+    return '<small style="display:block;color:var(--mut);margin-top:2px">' + (m === 'manual' ? 'Manual · la escribiste tú' : (m === 'paralelo' ? 'Paralelo' : 'BCV') + ' · se actualiza sola') + '</small>';
   }
   // al escribir la tasa a mano en cualquier pantalla: queda en modo manual
   function manual(S) { S.tasaModo = 'manual'; }

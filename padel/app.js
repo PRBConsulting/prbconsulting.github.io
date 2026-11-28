@@ -3,13 +3,14 @@
    Todo se guarda en el navegador del visitante (localStorage). Datos ficticios. */
 (function () {
   'use strict';
-  const P = window.Padel; const KEY = 'prb-padel-v1';
+  const EN = !!(window.PRB && window.PRB.en);
+  const P = window.Padel; const KEY = 'prb-padel-v1' + ((window.PRB && window.PRB.sfx) || '');
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const pad = (n) => String(n).padStart(2, '0');
   const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-  const fdia = (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
+  const fdia = (window.PRB && window.PRB.fecha) ? window.PRB.fecha : (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
   const ico = (n) => '<i class="ti ti-' + n + '" aria-hidden="true"></i>';
   const toast = (msg, err) => (window.PRBok ? window.PRBok(msg, err) : null);
 
@@ -19,19 +20,19 @@
   function load() { try { const r = localStorage.getItem(KEY); if (r) { S = JSON.parse(r); if (S && S.v === 1) return; } } catch (e) { /* */ } S = seed(); save(); }
   const T = () => S.torneos.find((t) => t.id === S.activo) || null;
   const NOMBRES = ['Andrea', 'Luis', 'Carla', 'Diego', 'Valentina', 'José', 'Mariana', 'Pedro', 'Gabriela', 'Andrés', 'Sofía', 'Ricardo', 'Daniela', 'Miguel', 'Paola', 'Jorge', 'Camila', 'Rafael', 'Lucía', 'Simón'];
-  function base(o) { return Object.assign({ id: uid(), v: 1, nombre: 'Torneo', fecha: hoy(), formato: 'americano', canchas: ['Cancha 1', 'Cancha 2'], jug: [], par: [], rondas: [], pt: { tipo: 'total', total: 24, min: 15, sets: 1, juegos: 6, oro: true, stb: true }, crit: '', nivelar: false, estado: 'activo', creado: Date.now() }, o); }
+  function base(o) { return Object.assign({ id: uid(), v: 1, nombre: EN ? 'Tournament' : 'Torneo', fecha: hoy(), formato: 'americano', canchas: EN ? ['Court 1', 'Court 2'] : ['Cancha 1', 'Cancha 2'], jug: [], par: [], rondas: [], pt: { tipo: 'total', total: 24, min: 15, sets: 1, juegos: 6, oro: true, stb: true }, crit: '', nivelar: false, estado: 'activo', creado: Date.now() }, o); }
   function seed() {
     const st = { v: 1, torneos: [], activo: null, dir: [] };
     NOMBRES.forEach((n, i) => st.dir.push({ id: uid(), n, g: ['Andrea', 'Carla', 'Valentina', 'Mariana', 'Gabriela', 'Sofía', 'Daniela', 'Paola', 'Camila', 'Lucía'].includes(n) ? 'M' : 'H', nv: 2 + (i * 7) % 4 }));
     // Americano en curso: 8 jugadores, 2 canchas, 3 rondas jugadas
     P.semilla(11);
-    const a = base({ nombre: 'Americano de los jueves', formato: 'americano', nRondas: 7, crit: 'puntos' });
+    const a = base({ nombre: EN ? 'Thursday Night Americano' : 'Americano de los jueves', formato: 'americano', nRondas: 7, crit: 'puntos' });
     a.jug = st.dir.slice(0, 8).map((j) => ({ id: uid(), n: j.n, g: j.g, nv: j.nv }));
     P.iniciar(a);
     const res = [[15, 9], [13, 11], [8, 16], [17, 7], [12, 12], [14, 10]]; let k = 0;
     a.rondas.slice(0, 3).forEach((r) => r.partidos.forEach((m) => { const x = res[k++ % res.length]; m.sa = x[0]; m.sb = x[1]; m.ok = true; }));
     // Grupos y cuadro: 8 parejas, fase de grupos a medias
-    const g = base({ nombre: 'Copa del club', formato: 'grupos', canchas: ['Cancha 1', 'Cancha 2', 'Cancha 3'], nGrupos: 2, pasan: 2, tercer: true, pt: { tipo: 'sets', total: 24, min: 30, sets: 1, juegos: 6, oro: true, stb: true }, crit: 'victorias' });
+    const g = base({ nombre: EN ? 'Club Cup' : 'Copa del club', formato: 'grupos', canchas: EN ? ['Court 1', 'Court 2', 'Court 3'] : ['Cancha 1', 'Cancha 2', 'Cancha 3'], nGrupos: 2, pasan: 2, tercer: true, pt: { tipo: 'sets', total: 24, min: 30, sets: 1, juegos: 6, oro: true, stb: true }, crit: 'victorias' });
     g.jug = st.dir.slice(4, 20).map((j) => ({ id: uid(), n: j.n, g: j.g, nv: j.nv }));
     for (let i = 0; i < 16; i += 2) g.par.push({ id: uid(), a: g.jug[i].id, b: g.jug[i + 1].id });
     P.iniciar(g);
@@ -75,13 +76,13 @@
     if (t.formato === 'escalera') return '<span class="tag ok">' + (t.retos || []).length + ' retos</span>';
     const pend = P.todos(t).filter((m) => !m.ok && m.A.length && m.B.length).length;
     const r = t.rondas.find((x) => x.partidos.some((m) => !m.ok));
-    return '<span class="tag ok">' + (r && !t.cuadro ? 'Ronda ' + r.n + ' de ' + t.rondas.length : pend ? pend + ' partidos por jugar' : 'En curso') + '</span>';
+    return '<span class="tag ok">' + (r && !t.cuadro ? (EN ? 'Round ' : 'Ronda ') + r.n + (EN ? ' of ' : ' de ') + t.rondas.length : pend ? pend + (EN ? ' matches left' : ' partidos por jugar') : (EN ? 'In progress' : 'En curso')) + '</span>';
   };
   V.inicio = () => {
     const t = T(); const act = S.torneos.filter((x) => x.estado !== 'terminado');
     let h = '<h1>¿Qué quieres hacer hoy?</h1><p class="sub">Arma un torneo en 3 preguntas. La app hace las rondas, cuenta los puntos y ordena la tabla.</p><div class="hoy"><div class="tiles">' +
       '<button class="tile main" onclick="location.hash=\'nuevo\'"><div class="ic">' + ico('plus') + '</div><div><b>Nuevo torneo</b><span>Te recomendamos el formato según cuántos son y el tiempo que tienen.</span></div></button>';
-    if (t && t.estado !== 'terminado') h += '<button class="tile att" onclick="location.hash=\'t/partidos\'"><div class="ic">' + ico('ball-tennis') + '</div><div><b>Seguir: ' + esc(t.nombre) + '</b><span>' + esc(P.F[t.formato].t) + ' · anota los resultados de la ronda.</span></div></button>' +
+    if (t && t.estado !== 'terminado') h += '<button class="tile att" onclick="location.hash=\'t/partidos\'"><div class="ic">' + ico('ball-tennis') + '</div><div><b>' + (EN ? 'Resume: ' : 'Seguir: ') + esc(t.nombre) + '</b><span>' + esc(P.F[t.formato].t) + ' · anota los resultados de la ronda.</span></div></button>' +
       '<button class="tile" onclick="location.hash=\'t/tabla\'"><div class="ic">' + ico('list-numbers') + '</div><div><b>Ver la tabla</b><span>Quién va ganando y compartirla por WhatsApp.</span></div></button>';
     h += '<button class="tile" onclick="location.hash=\'formatos\'"><div class="ic">' + ico('help-circle') + '</div><div><b>¿Qué formato elijo?</b><span>Americano, mexicano, rey de la pista y más, explicados en una línea.</span></div></button></div></div>';
     if (act.length) h += '<h3>Torneos en curso</h3>' + listaT(act);
@@ -114,7 +115,7 @@
     h += '<div class="row" style="margin-top:18px"><button class="btn sec" onclick="PD.w({paso:1})">Atrás</button><button class="btn" id="w-sig2" onclick="PD.wsig2()">Siguiente</button></div>';
     return h;
   };
-  const cuentaTxt = (n, fij) => n ? n + (fij ? (n === 1 ? ' pareja' : ' parejas') : (n === 1 ? ' jugador' : ' jugadores')) + (fij ? '' : n % 4 ? ' · cada ronda descansan ' + (n % 4) : ' · nadie descansa') : 'Todavía no hay nombres.';
+  const cuentaTxt = (n, fij) => EN ? (n ? n + (fij ? (n === 1 ? ' pair' : ' pairs') : (n === 1 ? ' player' : ' players')) + (fij ? '' : n % 4 ? ' · ' + (n % 4) + ' resting per round' : ' · nobody rests') : 'No names yet.') : (n ? n + (fij ? (n === 1 ? ' pareja' : ' parejas') : (n === 1 ? ' jugador' : ' jugadores')) + (fij ? '' : n % 4 ? ' · cada ronda descansan ' + (n % 4) : ' · nadie descansa') : 'Todavía no hay nombres.');
   function parseLista() {
     const lines = W.txt.split(/\n|,|;/).map((x) => x.replace(/^\s*\d+[.)-]\s*/, '').trim()).filter(Boolean);
     const prev = Object.fromEntries((W.lista || []).map((j) => [j.n.toLowerCase(), j]));
@@ -139,7 +140,7 @@
       R.map((r, i) => '<button class="op' + (W.f === r.f ? ' on' : '') + '" data-f="' + r.f + '" onclick="PD.welige(' + i + ')">' + (i === 0 ? '<span class="rec">Recomendado</span>' : '') + ico(P.F[r.f].ic.replace('ti-', '')) + '<b>' + P.F[r.f].t + '</b><span>' + esc(r.por) + '</span><span><b style="font:600 14px var(--font);color:var(--tinta)">' + esc(P.ptTexto(r.pt)) + (r.nRondas ? ' · ' + r.nRondas + ' rondas' : '') + '</b></span></button>').join('') + '</div>' +
       '<div class="row"><button class="btn sec" onclick="PD.w({paso:3})">Atrás</button><span class="hint">Toca el formato para revisarlo y empezar.</span></div>';
   };
-  const durTxt = (m) => m >= 480 ? 'todo el día' : m % 60 ? Math.floor(m / 60) + ' h ' + (m % 60) : (m / 60) + (m === 60 ? ' hora' : ' horas');
+  const durTxt = (m) => EN ? (m >= 480 ? 'all day' : m % 60 ? Math.floor(m / 60) + ' h ' + (m % 60) : (m / 60) + (m === 60 ? ' hour' : ' hours')) : (m >= 480 ? 'todo el día' : m % 60 ? Math.floor(m / 60) + ' h ' + (m % 60) : (m / 60) + (m === 60 ? ' hora' : ' horas'));
   WP[5] = () => {
     const c = W.cfg; const F = P.F[c.formato]; const pt = c.pt; const ind = !!F.ind && !(c.formato === 'rey' && c.reyParejas);
     const sel = (id, v, ops, on) => '<select class="inp" id="' + id + '" onchange="' + on + '">' + ops.map((o) => '<option value="' + o[0] + '"' + (String(v) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
@@ -168,7 +169,7 @@
 
   /* ---------- partidos ---------- */
   let verRonda = null;
-  const cancha = (t, m) => (m.c != null ? t.canchas[m.c] || 'Cancha ' + (m.c + 1) : '');
+  const cancha = (t, m) => (m.c != null ? t.canchas[m.c] || (EN ? 'Court ' : 'Cancha ') + (m.c + 1) : '');
   function tarjeta(t, m, etiqueta) {
     const r = P.res(m, t.pt); const sets = t.pt.tipo === 'sets';
     const lado = (L, k) => {
@@ -299,7 +300,7 @@
     ccfg(k, v) { W.cfg[k] = v; go(); },
     conFormato(f) { W = nuevoW(f); location.hash = 'nuevo'; go(); },
     empezar() {
-      const c = W.cfg; const t = base({ nombre: (W.nombre || '').trim() || P.F[c.formato].t + ' ' + fdia(W.fecha).slice(0, 5), fecha: W.fecha, formato: c.formato, canchas: Array.from({ length: W.canchas }, (_, i) => 'Cancha ' + (i + 1)), pt: c.pt, crit: c.crit, nivelar: c.nivelar, nRondas: c.nRondas, nGrupos: c.nGrupos, pasan: c.pasan, tercer: c.tercer, consolacion: c.consolacion, vueltas: c.vueltas, saltos: c.saltos, reyParejas: c.reyParejas });
+      const c = W.cfg; const t = base({ nombre: (W.nombre || '').trim() || P.F[c.formato].t + ' ' + fdia(W.fecha).slice(0, 5), fecha: W.fecha, formato: c.formato, canchas: Array.from({ length: W.canchas }, (_, i) => (EN ? 'Court ' : 'Cancha ') + (i + 1)), pt: c.pt, crit: c.crit, nivelar: c.nivelar, nRondas: c.nRondas, nGrupos: c.nGrupos, pasan: c.pasan, tercer: c.tercer, consolacion: c.consolacion, vueltas: c.vueltas, saltos: c.saltos, reyParejas: c.reyParejas });
       const getJ = (n, extra) => { const nn = n.trim(); let d = S.dir.find((x) => x.n.toLowerCase() === nn.toLowerCase()); if (!d) { d = { id: uid(), n: nn, g: (extra && extra.g) || '', nv: (extra && extra.nv) || 3 }; S.dir.push(d); } else if (extra) { if (extra.g) d.g = extra.g; if (extra.nv) d.nv = extra.nv; } let j = t.jug.find((x) => x.n.toLowerCase() === nn.toLowerCase()); if (!j) { j = { id: uid(), n: nn, g: d.g, nv: d.nv }; t.jug.push(j); } return j.id; };
       if (W.rotan) W.lista.forEach((j) => getJ(j.n, { g: j.g, nv: j.nv }));
       else W.lista.forEach((p) => t.par.push({ id: uid(), a: getJ(p.a), b: getJ(p.b) }));
