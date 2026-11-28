@@ -38,32 +38,35 @@
   /* ---------- datos ---------- */
   let S;
   const condoBase = () => ({ activo: false, modo: 'alicuota', reserva: 0, honor: 0 });
+  const mapaBase = () => ({ activo: false, lat: 10.4806, lng: -66.9036, zoom: 17, capa: 'sat' });
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('No se pudo guardar en este navegador', true); } }
-  // v1 → v2: cada cargo tiene tipo (canon | condo); condominio por propiedad
+  // v1 → v2 → v3: cargos con tipo (canon | condo), condominio y mapa satelital por propiedad
   function migrar(d) {
     if (d.v === 1) { d.v = 2; (d.cargos || []).forEach((g) => { if (!g.tipo) g.tipo = 'canon'; }); }
-    (d.props || []).forEach((p) => { if (!p.condo) p.condo = condoBase(); });
+    if (d.v === 2) d.v = 3;
+    (d.props || []).forEach((p) => { if (!p.condo) p.condo = condoBase(); if (!p.mapa) p.mapa = mapaBase(); });
     if (!d.condoGastos) d.condoGastos = []; if (!d.condoEmit) d.condoEmit = [];
     return d;
   }
   function load() {
-    try { const r = localStorage.getItem(KEY); if (r) { const d = JSON.parse(r); if (d && (d.v === 1 || d.v === 2) && !(d.v === 1 && d.nombre === 'Inversiones Ejemplo')) { S = migrar(d); generarCargos(); save(); return; } } } catch (e) { /* */ }
-    S = seed(); save(); // datos de ejemplo viejos (v1) se reemplazan por los nuevos, que traen condominio
+    try { const r = localStorage.getItem(KEY); if (r) { const d = JSON.parse(r); if (d && (d.v === 1 || d.v === 2 || d.v === 3) && !(d.v < 3 && d.nombre === 'Inversiones Ejemplo')) { S = migrar(d); generarCargos(); save(); return; } } } catch (e) { /* */ }
+    S = seed(); save(); // datos de ejemplo viejos se reemplazan por v3 (traen condominio + mapa satelital)
   }
-  function blank() { return { v: 2, nombre: 'Mis alquileres', tasa: 52.4, tasaModo: 'oficial', aviso: 60, props: [], unidades: [], inq: [], contratos: [], cargos: [], gastos: [], condoGastos: [], condoEmit: [], propSel: null }; }
+  function blank() { return { v: 3, nombre: 'Mis alquileres', tasa: 52.4, tasaModo: 'oficial', aviso: 60, props: [], unidades: [], inq: [], contratos: [], cargos: [], gastos: [], condoGastos: [], condoEmit: [], propSel: null }; }
   function seed() {
     const st = blank(); st.nombre = 'Inversiones Ejemplo';
     const t0 = hoy(); const m0 = t0.slice(0, 7);
-    const p1 = { id: uid(), nombre: 'Centro Comercial La Ceiba', dir: 'Av. Principal, sector industrial', tipo: 'Terreno con locales', w: 120, h: 70, condo: { activo: true, modo: 'alicuota', reserva: 10, honor: 0 } };
-    const p2 = { id: uid(), nombre: 'Terreno Los Samanes', dir: 'Vía al aeropuerto, km 4', tipo: 'Terreno', w: 60, h: 40, condo: condoBase() };
-    const p3 = { id: uid(), nombre: 'Edificio Torre Norte (piso 2)', dir: 'Calle 5 con carrera 3', tipo: 'Edificio', w: 30, h: 20, condo: { activo: true, modo: 'iguales', reserva: 0, honor: 0 } };
+    const p1 = { id: uid(), nombre: 'Centro Comercial La Ceiba', dir: 'Av. Principal, sector industrial', tipo: 'Terreno con locales', w: 120, h: 70, condo: { activo: true, modo: 'alicuota', reserva: 10, honor: 0 }, mapa: { activo: false, lat: 10.1756, lng: -67.9718, zoom: 18, capa: 'sat' } };
+    const p2 = { id: uid(), nombre: 'Terreno Los Samanes', dir: 'Zona industrial, parcela 4', tipo: 'Terreno', w: 60, h: 40, condo: condoBase(), mapa: { activo: true, lat: 10.1754, lng: -67.9717, zoom: 18, capa: 'sat' } };
+    const p3 = { id: uid(), nombre: 'Edificio Torre Norte (piso 2)', dir: 'Calle 5 con carrera 3', tipo: 'Edificio', w: 30, h: 20, condo: { activo: true, modo: 'iguales', reserva: 0, honor: 0 }, mapa: { activo: false, lat: 10.4965, lng: -66.8482, zoom: 18, capa: 'sat' } };
     st.props = [p1, p2, p3]; st.propSel = p1.id;
-    const U = (p, nombre, tipo, x, y, w, h, ref) => { const u = { id: uid(), prop: p.id, nombre, tipo, x, y, w, h, m2: tipo === 'Área común' ? 0 : w * h, ref: ref || 0, notas: '' }; st.unidades.push(u); return u; };
-    const g1 = U(p1, 'Galpón A', 'Galpón', 4, 4, 40, 26, 2800), g2 = U(p1, 'Galpón B', 'Galpón', 48, 4, 40, 26, 2600);
-    const dep = U(p1, 'Depósito 1', 'Depósito', 92, 4, 24, 14, 650), dep2 = U(p1, 'Depósito 2', 'Depósito', 92, 18, 24, 12, 600);
+    const U = (p, nombre, tipo, x, y, w, h, ref, poly) => { const u = { id: uid(), prop: p.id, nombre, tipo, x, y, w, h, m2: tipo === 'Área común' ? 0 : w * h, ref: ref || 0, notas: '' }; if (poly) u.poly = poly; st.unidades.push(u); return u; };
+    const g1 = U(p1, 'Galpón A', 'Galpón', 4, 4, 40, 26, 2800, [[10.17605, -67.97245], [10.17605, -67.97195], [10.17572, -67.97195], [10.17572, -67.97245]]), g2 = U(p1, 'Galpón B', 'Galpón', 48, 4, 40, 26, 2600, [[10.17605, -67.97190], [10.17605, -67.97140], [10.17572, -67.97140], [10.17572, -67.97190]]);
+    const dep = U(p1, 'Depósito 1', 'Depósito', 92, 4, 24, 14, 650, [[10.17605, -67.97135], [10.17605, -67.97105], [10.17588, -67.97105], [10.17588, -67.97135]]), dep2 = U(p1, 'Depósito 2', 'Depósito', 92, 18, 24, 12, 600, [[10.17586, -67.97135], [10.17586, -67.97105], [10.17572, -67.97105], [10.17572, -67.97135]]);
     U(p1, 'Estacionamiento', 'Área común', 4, 34, 112, 12);
     const L = []; for (let i = 0; i < 8; i++) L.push(U(p1, 'Local ' + (i + 1), 'Local', 4 + i * 14, 50, 13, 16, 450 + (i % 3) * 50));
-    const t1 = U(p2, 'Patio de carga', 'Terreno', 3, 3, 54, 34, 1200);
+    const t1 = U(p2, 'Patio de carga', 'Terreno', 3, 3, 32, 34, 1200, [[10.17578, -67.97225], [10.17578, -67.97165], [10.17525, -67.97165], [10.17525, -67.97225]]);
+    U(p2, 'Galpón Sur', 'Galpón', 37, 3, 20, 34, 950, [[10.17578, -67.97160], [10.17578, -67.97118], [10.17525, -67.97118], [10.17525, -67.97160]]);
     const ofs = [U(p3, 'Oficina 2-A', 'Oficina', 1, 1, 9, 8, 380), U(p3, 'Oficina 2-B', 'Oficina', 10.5, 1, 9, 8, 380), U(p3, 'Oficina 2-C', 'Oficina', 20, 1, 9, 8, 400), U(p3, 'Oficina 2-D', 'Oficina', 1, 11, 13, 8, 520), U(p3, 'Pasillo y baños', 'Área común', 15, 11, 14, 8)];
     const I = (nombre, doc, act, tel) => { const x = { id: uid(), nombre, doc, act, tel, email: '' }; st.inq.push(x); return x; };
     const inq = [I('Distribuidora El Llano, C.A.', 'J-40123456-7', 'Distribución de alimentos', '0414-0000001'), I('Logística Andina, C.A.', 'J-50234567-8', 'Almacenaje', '0424-0000002'), I('Ferretería Don Pepe', 'J-30345678-9', 'Ferretería', '0412-0000003'),
@@ -200,7 +203,7 @@
       '<div class="tasa">Tasa para convertir' + (window.PRBTasa ? PRBTasa.tag(S) : '') + '<b>' + bs(S.tasa) + ' por $</b><button class="lnk" style="margin-top:4px" onclick="location.hash=\'tasas\'">Cambiar tasa</button></div>';
   }
   function go() {
-    const k = location.hash.slice(1).split('/')[0]; vista = V[k] ? k : 'inicio'; nav();
+    const k = location.hash.slice(1).split('/')[0]; vista = V[k] ? k : 'inicio'; if (vista !== 'plano') { cleanupMap(); drawSt = null; } nav();
     $('m').innerHTML = V[vista]() + '<div class="foot">Alquileres · hecho por <a href="../">PRB Consulting</a>. Demo con datos ficticios: lo que registres se guarda solo en este navegador (no se ve desde otro equipo ni desde el teléfono; para pasarlo usa el respaldo en Configuración).</div>' + (vista === 'inicio' || vista === 'cobros' ? '<button class="fab" onclick="AQ.pago()">' + ico('cash') + ' Registrar pago</button>' : '');
     if (A[vista]) A[vista]();
   }
@@ -233,16 +236,65 @@
   }
   const porVencer = () => S.contratos.filter((c) => c.estado === 'activo' && dias(hoy(), c.fin) <= (S.aviso || 60)).sort((a, b) => (a.fin < b.fin ? -1 : 1));
 
-  /* ---------- plano 2D ---------- */
-  let editar = false, uSel = null;
+  /* ---------- plano 2D y mapa satelital ---------- */
+  let editar = false, uSel = null, mapInst = null, mapLayers = {}, drawSt = null;
+  function areaPolyM2(pts) {
+    if (!pts || pts.length < 3) return 0;
+    const rad = Math.PI / 180;
+    const lat0 = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+    const ky = 111320, kx = 111320 * Math.cos(lat0 * rad);
+    let sum = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [y1, x1] = pts[i], [y2, x2] = pts[(i + 1) % pts.length];
+      sum += (x1 * kx) * (y2 * ky) - (x2 * kx) * (y1 * ky);
+    }
+    return Math.round(Math.abs(sum) / 2);
+  }
+  function parseCoords(txt) {
+    const s = String(txt || '').trim();
+    let m = s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/) || s.match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/) || s.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) || s.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (!m) return null;
+    const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+    return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
+  }
+  function cleanupMap() { if (mapInst) { try { mapInst.remove(); } catch (e) { /* */ } mapInst = null; } mapLayers = {}; }
   V.plano = () => {
     if (!S.props.length) return '<h1>Plano</h1><div class="card empty">Primero crea una propiedad en <a href="#inmuebles">Inmuebles</a>.</div>';
-    const p = prop(S.propSel) || S.props[0]; S.propSel = p.id; const r = resumen(p.id);
-    return '<h1>Plano</h1><p class="sub">Toca un espacio para ver quién lo tiene, cuánto paga y si debe.</p><div class="props">' + S.props.map((x) => '<button class="' + (x.id === p.id ? 'on' : '') + '" onclick="AQ.verPlano(\'' + x.id + '\')">' + esc(x.nombre) + '</button>').join('') + '</div>' +
-      '<div class="mini"><div><b>' + r.ocup + '/' + r.n + '</b><span>Alquilados (' + r.pct + '%)</span></div><div><b>' + usd(r.esperado) + '</b><span>Alquiler mensual</span></div><div><b style="color:' + (r.deuda > 0.005 ? 'var(--bad)' : 'inherit') + '">' + usd(r.deuda) + '</b><span>Deuda vencida</span></div><div><b>' + nf0.format(p.w * p.h) + ' m²</b><span>Terreno (' + p.w + ' × ' + p.h + ' m)</span></div></div>' +
-      '<div class="plano-w"><div class="plano"><div class="tool"><div class="seg"><button class="' + (!editar ? 'on' : '') + '" onclick="AQ.modo(false)">' + ico('eye') + ' Ver</button><button id="b-editar" class="' + (editar ? 'on' : '') + '" onclick="AQ.modo(true)">' + ico('pencil') + ' Editar plano</button></div>' +
-      (editar ? '<button class="btn sm" id="b-addu" onclick="AQ.nuevaU()">' + ico('plus') + ' Agregar espacio</button><button class="btn sec sm" onclick="AQ.propDlg(\'' + p.id + '\')">Medidas del terreno</button><span class="hint">Arrastra para mover; la esquina oscura cambia el tamaño.</span>' : '') + '</div>' +
-      svgPlano(p) + '<div class="ley">' + ['aldia', 'debe', 'vence', 'libre', 'comun'].map((k) => '<span><i style="background:' + COLOR[k] + ';border-color:' + BORDE[k] + '"></i>' + ETIQ[k] + '</span>').join('') + '</div></div><div class="ficha card" id="ficha">' + ficha(p) + '</div></div>';
+    const p = prop(S.propSel) || S.props[0]; S.propSel = p.id; if (!p.mapa) p.mapa = mapaBase();
+    const r = resumen(p.id); const enMapa = !!p.mapa.activo;
+    const sinPoly = S.unidades.filter((u) => u.prop === p.id && (!u.poly || u.poly.length < 3));
+    const gmapsUrl = 'https://www.google.com/maps?q=' + p.mapa.lat + ',' + p.mapa.lng;
+    let tools = '<div class="tool">' +
+      '<div class="seg"><button class="' + (!enMapa ? 'on' : '') + '" onclick="AQ.vistaMapa(false)">' + ico('layout-board') + ' Plano 2D</button><button id="b-mapa" class="' + (enMapa ? 'on' : '') + '" onclick="AQ.vistaMapa(true)">' + ico('map-2') + ' Mapa satelital</button></div>' +
+      '<div class="seg"><button class="' + (!editar ? 'on' : '') + '" onclick="AQ.modo(false)">' + ico('eye') + ' Ver</button><button id="b-editar" class="' + (editar ? 'on' : '') + '" onclick="AQ.modo(true)">' + ico('pencil') + ' Editar</button></div>';
+    if (!enMapa && editar) {
+      tools += '<button class="btn sm" id="b-addu" onclick="AQ.nuevaU()">' + ico('plus') + ' Agregar espacio</button><button class="btn sec sm" onclick="AQ.propDlg(\'' + p.id + '\')">Medidas del terreno</button><span class="hint">Arrastra para mover; la esquina oscura cambia el tamaño.</span>';
+    }
+    if (enMapa) {
+      tools += '<div class="seg"><button class="' + (p.mapa.capa !== 'calle' ? 'on' : '') + '" onclick="AQ.capaMapa(\'sat\')">Satélite</button><button class="' + (p.mapa.capa === 'calle' ? 'on' : '') + '" onclick="AQ.capaMapa(\'calle\')">Calles</button></div>' +
+        '<a class="btn sec sm" href="' + gmapsUrl + '" target="_blank" rel="noopener">' + ico('external-link') + ' Google Maps</a>';
+      if (editar && !drawSt) {
+        tools += '<button class="btn sm" id="b-draw-new" onclick="AQ.iniciarDibujo()">' + ico('polygon') + ' Dibujar nuevo espacio</button>';
+        if (sinPoly.length) {
+          tools += '<select class="inp" id="m-asig" style="width:auto;padding:6px 8px;font-size:13px" onchange="if(this.value)AQ.iniciarDibujo(this.value)"><option value="">Dibujar espacio existente…</option>' + sinPoly.map((u) => '<option value="' + u.id + '">' + esc(u.nombre) + '</option>').join('') + '</select>';
+        }
+      }
+    }
+    tools += '</div>';
+    let mapaExtra = '';
+    if (enMapa && editar) {
+      mapaExtra += '<div class="mapa-bar"><input class="inp" id="m-q" placeholder="Buscar dirección o pegar link / coordenadas de Google Maps (ej.: 10.49, -66.85)" onkeydown="if(event.key===\'Enter\')AQ.buscarMapa()"><button class="btn sec sm" type="button" onclick="AQ.buscarMapa()">' + ico('search') + ' Ubicar</button><button class="btn sec sm" type="button" onclick="AQ.guardarVistaMapa()">' + ico('pin') + ' Guardar vista</button></div>';
+    }
+    if (enMapa && drawSt) {
+      const targetU = drawSt.uId ? unidad(drawSt.uId) : null;
+      const area = areaPolyM2(drawSt.pts);
+      mapaExtra += '<div class="mapa-draw" id="draw-bar">' + ico('polygon') + ' <span><b>' + (targetU ? 'Dibujando ' + esc(targetU.nombre) : 'Dibujando nuevo espacio') + ':</b> toca las esquinas sobre el mapa (<span id="draw-n">' + drawSt.pts.length + '</span> puntos' + (area ? ' · ~' + nf0.format(area) + ' m²' : '') + ').</span><span class="sp"></span><button class="btn sec sm" type="button" onclick="AQ.dibujoDeshacer()">Deshacer</button><button class="btn sm" type="button" onclick="AQ.dibujoGuardar()">' + ico('check') + ' Terminar y guardar</button><button class="btn sec sm" type="button" onclick="AQ.dibujoCancelar()">Cancelar</button></div>';
+    }
+    return '<h1>Plano</h1><p class="sub">Toca un espacio para ver quién lo tiene, cuánto paga y si debe.</p><div class="props">' + S.props.map((x) => '<button class="' + (x.id === p.id ? 'on' : '') + '" onclick="AQ.verPlano(\'' + x.id + '\')">' + esc(x.nombre) + (x.mapa && x.mapa.activo ? ' ' + ico('map-pin') : '') + '</button>').join('') + '</div>' +
+      '<div class="mini"><div><b>' + r.ocup + '/' + r.n + '</b><span>Alquilados (' + r.pct + '%)</span></div><div><b>' + usd(r.esperado) + '</b><span>Alquiler mensual</span></div><div><b style="color:' + (r.deuda > 0.005 ? 'var(--bad)' : 'inherit') + '">' + usd(r.deuda) + '</b><span>Deuda vencida</span></div><div><b>' + nf0.format(enMapa ? (r.m2 || p.w * p.h) : p.w * p.h) + ' m²</b><span>' + (enMapa ? 'Área en espacios' : 'Terreno (' + p.w + ' × ' + p.h + ' m)') + '</span></div></div>' +
+      '<div class="plano-w"><div class="plano">' + tools + mapaExtra +
+      (enMapa ? '<div id="mapa" class="mapa-box' + (drawSt ? ' drawing' : '') + '" aria-label="Mapa satelital de ' + esc(p.nombre) + '"></div>' : svgPlano(p)) +
+      '<div class="ley">' + ['aldia', 'debe', 'vence', 'libre', 'comun'].map((k) => '<span><i style="background:' + COLOR[k] + ';border-color:' + BORDE[k] + '"></i>' + ETIQ[k] + '</span>').join('') + '</div></div><div class="ficha card" id="ficha">' + ficha(p) + '</div></div>';
   };
   function svgPlano(p) {
     const us = S.unidades.filter((u) => u.prop === p.id); const g = []; const paso = p.w > 80 ? 10 : 5;
@@ -260,22 +312,90 @@
     return '<svg id="svg" class="' + (editar ? 'edit' : '') + '" viewBox="-1 -1 ' + (p.w + 2) + ' ' + (p.h + 2) + '" role="img" aria-label="Plano de ' + esc(p.nombre) + '"><rect x="0" y="0" width="' + p.w + '" height="' + p.h + '" fill="#FAF8F3" stroke="#5C6352" stroke-width=".3" stroke-dasharray="1.5 1"/><g stroke="#DDD7C8" stroke-width=".08">' + g.join('') + '</g>' + cel + '</svg>';
   }
   function ficha(p) {
-    const u = uSel && unidad(uSel); const r = resumen(p.id);
+    const u = uSel && unidad(uSel); const r = resumen(p.id); const enMapa = p.mapa && p.mapa.activo;
     if (!u || u.prop !== p.id) {
       const lib = rentables().filter((x) => x.prop === p.id && !activoDe(x.id));
       return '<p class="tit">' + esc(p.nombre) + '</p><p class="hint" style="margin:0">' + esc(p.dir || '') + '</p><dl><dt>Espacios</dt><dd>' + r.n + '</dd><dt>Alquilados</dt><dd>' + r.ocup + '</dd><dt>Área alquilable</dt><dd>' + nf0.format(r.m2) + ' m²</dd><dt>Área alquilada</dt><dd>' + nf0.format(r.m2oc) + ' m²</dd></dl>' +
-        (lib.length ? '<h3>Libres para alquilar</h3>' + lib.map((x) => '<p style="margin:6px 0"><button class="lnk" onclick="AQ.selU(\'' + x.id + '\')">' + esc(x.nombre) + '</button> <span class="hint">· ' + esc(x.tipo) + ' · ' + nf0.format(x.m2) + ' m²' + (x.ref ? ' · ref. ' + usd(x.ref) : '') + '</span></p>').join('') : '<p class="hint">Todo está alquilado.</p>') + '<p class="hint">Toca un espacio en el plano para ver su ficha.</p>';
+        (lib.length ? '<h3>Libres para alquilar</h3>' + lib.map((x) => '<p style="margin:6px 0"><button class="lnk" onclick="AQ.selU(\'' + x.id + '\')">' + esc(x.nombre) + '</button> <span class="hint">· ' + esc(x.tipo) + ' · ' + nf0.format(x.m2) + ' m²' + (x.ref ? ' · ref. ' + usd(x.ref) : '') + '</span></p>').join('') : '<p class="hint">Todo está alquilado.</p>') + '<p class="hint">Toca un espacio en el ' + (enMapa ? 'mapa' : 'plano') + ' para ver su ficha.</p>';
     }
-    const e = estadoU(u); const c = activoDe(u.id); let h = '<div class="row" style="margin:0"><span class="tag ' + TAGU[e] + '">' + ETIQ[e] + '</span><span class="sp"></span><button class="x" aria-label="Cerrar ficha" onclick="AQ.selU(null)">×</button></div><p class="tit" style="margin-top:6px">' + esc(u.nombre) + '</p><p class="hint" style="margin:0">' + esc(u.tipo) + (u.m2 ? ' · ' + nf0.format(u.m2) + ' m²' : '') + ' · ' + u.w + ' × ' + u.h + ' m</p>';
+    const e = estadoU(u); const c = activoDe(u.id); const tienePoly = u.poly && u.poly.length >= 3;
+    let h = '<div class="row" style="margin:0"><span class="tag ' + TAGU[e] + '">' + ETIQ[e] + '</span><span class="sp"></span><button class="x" aria-label="Cerrar ficha" onclick="AQ.selU(null)">×</button></div><p class="tit" style="margin-top:6px">' + esc(u.nombre) + '</p><p class="hint" style="margin:0">' + esc(u.tipo) + (u.m2 ? ' · ' + nf0.format(u.m2) + ' m²' : '') + (enMapa && tienePoly ? ' · marcado en mapa' : ' · ' + u.w + ' × ' + u.h + ' m') + '</p>';
     if (c) {
       const i = inq(c.inq) || {}; const d = deudaContrato(c); const m = hoy().slice(0, 7); const gm = S.cargos.find((g) => g.contrato === c.id && g.periodo === m && tipoDe(g) === 'canon'); const gc = S.cargos.filter((g) => g.contrato === c.id && g.tipo === 'condo').pop(); const dCa = deudaContrato(c, 'canon'), dCo = deudaContrato(c, 'condo');
       h += '<dl><dt>Inquilino</dt><dd>' + esc(i.nombre) + '</dd><dt>Alquiler</dt><dd>' + mon(canonEn(c, m), c.moneda) + '</dd>' + (u.m2 ? '<dt>Por m²</dt><dd>' + mon(canonEn(c, m) / u.m2, c.moneda) + '</dd>' : '') + (gc ? '<dt>Condominio (' + MESES[+gc.periodo.slice(5) - 1].slice(0, 3) + ')</dt><dd>' + mon(gc.monto, gc.moneda) + '</dd>' : '') + '<dt>Paga el día</dt><dd>' + c.dia + '</dd><dt>Canon este mes</dt><dd>' + (gm ? ESTT[est(gm)] : '—') + '</dd>' + (gc ? '<dt>Debe canon</dt><dd style="color:' + (dCa > 0.005 ? 'var(--bad)' : 'inherit') + '">' + mon(dCa, c.moneda) + '</dd><dt>Debe condominio</dt><dd style="color:' + (dCo > 0.005 ? 'var(--bad)' : 'inherit') + '">' + mon(dCo, c.moneda) + '</dd>' : '<dt>Debe</dt><dd style="color:' + (d > 0.005 ? 'var(--bad)' : 'inherit') + '">' + mon(d, c.moneda) + '</dd>') + '<dt>Contrato vence</dt><dd>' + fdia(c.fin) + '</dd><dt>Teléfono</dt><dd>' + esc(i.tel || '—') + '</dd></dl>' +
         '<div class="row"><button class="btn" onclick="AQ.pago(\'' + c.id + '\')">' + ico('cash') + ' Registrar pago</button><button class="btn sec" onclick="AQ.cuenta(\'' + c.id + '\')">Estado de cuenta</button></div><div class="row"><button class="lnk" onclick="AQ.contratoDlg(\'' + c.id + '\')">Ver contrato</button>' + (d > 0.005 && i.tel ? '<button class="lnk" onclick="AQ.recordar(\'' + c.id + '\')">Recordarle por WhatsApp</button>' : '') + '</div>';
     } else if (e === 'libre') h += '<p>Este espacio está libre.' + (u.ref ? ' Precio de referencia: <b>' + usd(u.ref) + '</b> al mes.' : '') + '</p><button class="btn" onclick="AQ.contratoDlg(null,\'' + u.id + '\')">' + ico('file-plus') + ' Alquilarlo (nuevo contrato)</button>';
+    if (enMapa) {
+      h += '<div class="row" style="margin-top:10px"><button class="btn sec sm" onclick="AQ.iniciarDibujo(\'' + u.id + '\')">' + ico('polygon') + ' ' + (tienePoly ? 'Redibujar en mapa' : 'Marcar en mapa') + '</button>' + (tienePoly ? '<button class="lnk" onclick="AQ.quitarPoly(\'' + u.id + '\')">Quitar del mapa</button>' : '') + '</div>';
+    }
     h += '<details class="mas"' + (editar ? ' open' : '') + '><summary>Datos del espacio</summary><div class="form" style="margin-top:12px"><label class="f full">Nombre<input class="inp" id="u-n" value="' + esc(u.nombre) + '"></label><label class="f">Tipo' + sel('u-t', TIPOS, u.tipo) + '</label><label class="f">m²<input class="inp num" id="u-m2" inputmode="decimal" value="' + (u.m2 || '') + '"></label><label class="f">Ancho (m)<input class="inp num" id="u-w" inputmode="decimal" value="' + u.w + '"></label><label class="f">Largo (m)<input class="inp num" id="u-h" inputmode="decimal" value="' + u.h + '"></label><label class="f full">Precio de referencia ($/mes)<input class="inp num" id="u-ref" inputmode="decimal" value="' + (u.ref || '') + '"></label><label class="f full">Notas<textarea class="inp" id="u-no" rows="2">' + esc(u.notas || '') + '</textarea></label></div><div class="row" style="margin-top:12px"><button class="btn sec" onclick="AQ.guardaU(\'' + u.id + '\')">Guardar</button>' + (c ? '' : '<button class="btn danger" onclick="AQ.borraU(\'' + u.id + '\')">Quitar del plano</button>') + '</div></details>';
     return h;
   }
+  let drawGroup = null;
+  function renderDrawPreview() {
+    if (!mapInst || !drawSt) return;
+    if (drawGroup) { drawGroup.clearLayers(); } else { drawGroup = L.layerGroup().addTo(mapInst); }
+    const pts = drawSt.pts;
+    if (pts.length >= 2) {
+      L.polygon(pts, { color: '#B08D3C', weight: 2.5, dashArray: '6 4', fillColor: '#C9A75A', fillOpacity: 0.3 }).addTo(drawGroup);
+    }
+    pts.forEach((pt, idx) => {
+      const m = L.circleMarker(pt, { radius: idx === 0 && pts.length >= 3 ? 7 : 5, color: '#1E2618', weight: 2, fillColor: idx === 0 ? '#B08D3C' : '#FAF8F3', fillOpacity: 1 }).addTo(drawGroup);
+      if (idx === 0 && pts.length >= 3) m.on('click', (ev) => { L.DomEvent.stopPropagation(ev); AQ.dibujoGuardar(); });
+    });
+    const elN = $('draw-n');
+    if (elN) {
+      const area = areaPolyM2(pts);
+      elN.parentElement.innerHTML = '<b>' + (drawSt.uId && unidad(drawSt.uId) ? 'Dibujando ' + esc(unidad(drawSt.uId).nombre) : 'Dibujando nuevo espacio') + ':</b> toca las esquinas sobre el mapa (<span id="draw-n">' + pts.length + '</span> puntos' + (area ? ' · ~' + nf0.format(area) + ' m²' : '') + ').';
+    }
+  }
+  function mountMap(p) {
+    cleanupMap();
+    const el = $('mapa'); if (!el) return;
+    if (typeof L === 'undefined') { el.innerHTML = '<p class="empty" style="padding:24px">No se pudo cargar el mapa. Revisa tu conexión a internet.</p>'; return; }
+    const m = L.map(el, { zoomControl: true, maxZoom: 20 }).setView([p.mapa.lat, p.mapa.lng], p.mapa.zoom || 18);
+    mapInst = m;
+    if (p.mapa.capa === 'calle') {
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+    } else {
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 18, attribution: '© Esri, Maxar' }).addTo(m);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 18, opacity: 0.85 }).addTo(m);
+    }
+    const us = S.unidades.filter((u) => u.prop === p.id && u.poly && u.poly.length >= 3);
+    us.forEach((u) => {
+      if (drawSt && drawSt.uId === u.id) return;
+      const e = estadoU(u); const c = activoDe(u.id); const seld = u.id === uSel;
+      const poly = L.polygon(u.poly, {
+        color: seld ? '#1E2618' : BORDE[e],
+        weight: seld ? 3.5 : 2,
+        dashArray: e === 'libre' ? '6 4' : null,
+        fillColor: COLOR[e],
+        fillOpacity: e === 'libre' ? 0.55 : 0.68
+      }).addTo(m);
+      const t2 = c ? ((inq(c.inq) || {}).nombre || '').split(',')[0] : e === 'comun' ? '' : 'Libre';
+      const corto = t2.length > 20 ? t2.slice(0, 19) + '…' : t2;
+      poly.bindTooltip('<span>' + esc(u.nombre) + (corto ? '<small>' + esc(corto) + '</small>' : '') + '</span>', { permanent: true, interactive: true, direction: 'center', className: 'mapa-lbl ' + e });
+      poly.on('click', (ev) => {
+        if (drawSt) return;
+        L.DomEvent.stopPropagation(ev);
+        AQ.selU(u.id);
+      });
+      mapLayers[u.id] = poly;
+    });
+    if (drawSt) {
+      drawGroup = L.layerGroup().addTo(m);
+      renderDrawPreview();
+      m.on('click', (ev) => {
+        drawSt.pts.push([+ev.latlng.lat.toFixed(6), +ev.latlng.lng.toFixed(6)]);
+        renderDrawPreview();
+      });
+    }
+    setTimeout(() => { if (mapInst === m) m.invalidateSize(); }, 120);
+  }
   A.plano = () => {
+    const p = prop(S.propSel);
+    if (p && p.mapa && p.mapa.activo) { mountMap(p); return; }
+    cleanupMap();
     const svg = $('svg'); if (!svg) return; let drag = null;
     const pt = (ev) => { const m = svg.getScreenCTM().inverse(); const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m); return { x: q.x, y: q.y }; };
     const snap = (v) => Math.round(v * 2) / 2;
@@ -407,9 +527,67 @@
   /* ---------- acciones ---------- */
   const AQ = window.AQ = {
     cerrar,
-    verPlano(pId, uId) { S.propSel = pId; uSel = uId || null; save(); if (location.hash !== '#plano') location.hash = 'plano'; else rerender(); },
-    selU(id) { uSel = id; const p = prop(S.propSel); $('ficha').innerHTML = ficha(p); document.querySelectorAll('#svg .u').forEach((g) => g.classList.toggle('sel', g.dataset.u === id)); if (id && innerWidth <= 1100) $('ficha').scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-    modo(e) { editar = e; rerender(); },
+    verPlano(pId, uId) { S.propSel = pId; uSel = uId || null; drawSt = null; save(); if (location.hash !== '#plano') location.hash = 'plano'; else rerender(); },
+    selU(id) {
+      uSel = id; const p = prop(S.propSel);
+      if ($('ficha')) $('ficha').innerHTML = ficha(p);
+      document.querySelectorAll('#svg .u').forEach((g) => g.classList.toggle('sel', g.dataset.u === id));
+      Object.keys(mapLayers).forEach((k) => { const u = unidad(k); if (!u) return; const e = estadoU(u); mapLayers[k].setStyle({ color: k === id ? '#1E2618' : BORDE[e], weight: k === id ? 3.5 : 2 }); });
+      if (id && mapLayers[id] && mapInst) { try { mapInst.panTo(mapLayers[id].getBounds().getCenter()); } catch (e) { /* */ } }
+      if (id && innerWidth <= 1100 && $('ficha')) $('ficha').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    modo(e) { editar = e; if (!e) drawSt = null; rerender(); },
+    vistaMapa(on) { const p = prop(S.propSel); if (!p.mapa) p.mapa = mapaBase(); p.mapa.activo = !!on; drawSt = null; save(); rerender(); },
+    capaMapa(c) { const p = prop(S.propSel); if (!p.mapa) p.mapa = mapaBase(); if (mapInst) { const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom(); } p.mapa.capa = c; save(); rerender(); },
+    guardarVistaMapa() {
+      const p = prop(S.propSel); if (!mapInst) return;
+      const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom();
+      save(); toast('Ubicación guardada (' + p.mapa.lat.toFixed(4) + ', ' + p.mapa.lng.toFixed(4) + ')');
+    },
+    async buscarMapa() {
+      const el = $('m-q'); const q = el ? el.value.trim() : ''; if (!q) return toast('Escribe una dirección o pega un link de Google Maps', true);
+      const p = prop(S.propSel); const direct = parseCoords(q);
+      if (direct) {
+        p.mapa.lat = +direct[0].toFixed(6); p.mapa.lng = +direct[1].toFixed(6); p.mapa.zoom = 18; save();
+        if (mapInst) mapInst.setView(direct, 18);
+        return toast('Ubicación centrada');
+      }
+      try {
+        toast('Buscando ubicación…');
+        const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
+        const d = await r.json();
+        if (!d || !d.length) return toast('No encontré esa dirección; prueba pegar las coordenadas de Google Maps', true);
+        const lat = +parseFloat(d[0].lat).toFixed(6), lng = +parseFloat(d[0].lon).toFixed(6);
+        p.mapa.lat = lat; p.mapa.lng = lng; p.mapa.zoom = 18; save();
+        if (mapInst) mapInst.setView([lat, lng], 18);
+        toast('Ubicado: ' + d[0].display_name.split(',').slice(0, 2).join(','));
+      } catch (e) { toast('No se pudo buscar; pega las coordenadas desde Google Maps', true); }
+    },
+    iniciarDibujo(uId) {
+      const p = prop(S.propSel); if (mapInst) { const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom(); }
+      editar = true; drawSt = { uId: uId || null, pts: [] }; save(); rerender();
+    },
+    dibujoDeshacer() { if (!drawSt || !drawSt.pts.length) return; drawSt.pts.pop(); renderDrawPreview(); },
+    dibujoCancelar() { drawSt = null; rerender(); },
+    dibujoGuardar() {
+      if (!drawSt || drawSt.pts.length < 3) return toast('Marca al menos 3 esquinas en el mapa', true);
+      const p = prop(S.propSel); const pts = drawSt.pts.slice(); const m2 = areaPolyM2(pts);
+      if (mapInst) { const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom(); }
+      let u = drawSt.uId ? unidad(drawSt.uId) : null;
+      if (!u) {
+        const us = S.unidades.filter((x) => x.prop === p.id);
+        const n = us.length + 1;
+        const lado = Math.max(4, Math.round(Math.sqrt(m2 || 64)));
+        u = { id: uid(), prop: p.id, nombre: 'Espacio ' + n, tipo: p.tipo === 'Terreno' ? 'Terreno' : 'Local', x: 0, y: 0, w: Math.min(lado, p.w), h: Math.min(lado, p.h), m2, ref: 0, notas: '', poly: pts };
+        S.unidades.push(u);
+      } else {
+        u.poly = pts;
+        if (u.tipo !== 'Área común' && m2 > 0) u.m2 = m2;
+      }
+      uSel = u.id; drawSt = null; save(); rerender();
+      toast('Espacio marcado en el mapa (~' + nf0.format(m2) + ' m²)');
+    },
+    quitarPoly(id) { const u = unidad(id); if (!u) return; delete u.poly; save(); rerender(); toast('Polígono quitado del mapa'); },
     nuevaU() {
       const p = prop(S.propSel); const us = S.unidades.filter((u) => u.prop === p.id); const w = Math.min(10, p.w), h = Math.min(8, p.h);
       let pos = null; for (let y = 0; y + h <= p.h && !pos; y += 1) for (let x = 0; x + w <= p.w && !pos; x += 1) if (!us.some((u) => x < u.x + u.w && x + w > u.x && y < u.y + u.h && y + h > u.y)) pos = { x, y };
@@ -426,7 +604,7 @@
     },
     guardaP(id) {
       const n = $('p-n').value.trim(); if (!n) return toast('Ponle un nombre', true); const w = num($('p-w').value), h = num($('p-h').value); if (!(w > 0 && h > 0)) return toast('Escribe las medidas del terreno', true);
-      let p = id && prop(id); if (!p) { p = { id: uid(), condo: condoBase() }; S.props.push(p); S.propSel = p.id; }
+      let p = id && prop(id); if (!p) { p = { id: uid(), condo: condoBase(), mapa: mapaBase() }; S.props.push(p); S.propSel = p.id; }
       const us = S.unidades.filter((u) => u.prop === p.id); const minW = Math.max(0, ...us.map((u) => u.x + u.w)), minH = Math.max(0, ...us.map((u) => u.y + u.h));
       Object.assign(p, { nombre: n, dir: $('p-d').value.trim(), tipo: $('p-t').value, w: Math.max(w, minW), h: Math.max(h, minH) });
       save(); cerrar(); if (!id) { editar = true; location.hash = 'plano'; } rerender(); toast(id ? 'Guardado' : 'Propiedad creada: agrega sus espacios');
@@ -558,7 +736,7 @@
     borraG(id) { S.gastos = S.gastos.filter((x) => x.id !== id); save(); cerrar(); rerender(); toast('Borrado'); },
     guardaCfg() { S.nombre = $('cf-n').value.trim() || S.nombre; S.aviso = Math.max(1, parseInt($('cf-av').value, 10) || 60); const t = num($('cf-t').value); if (t > 0 && r2(t) !== S.tasa) { if (window.PRBTasa) PRBTasa.manual(S); S.tasa = r2(t); } save(); rerender(); toast('Guardado'); },
     respaldo() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })); a.download = 'alquileres-respaldo-' + hoy() + '.json'; a.click(); },
-    restaurar(f) { if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if ((d.v !== 1 && d.v !== 2) || !Array.isArray(d.contratos) || !Array.isArray(d.props)) throw 0; S = migrar(d); generarCargos(); save(); go(); toast('Respaldo cargado'); } catch (e) { toast('Ese archivo no es un respaldo de esta app', true); } }; r.readAsText(f); },
+    restaurar(f) { if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if ((d.v !== 1 && d.v !== 2 && d.v !== 3) || !Array.isArray(d.contratos) || !Array.isArray(d.props)) throw 0; S = migrar(d); generarCargos(); save(); go(); toast('Respaldo cargado'); } catch (e) { toast('Ese archivo no es un respaldo de esta app', true); } }; r.readAsText(f); },
     reset(modo) { dlg(modo === 'demo' ? 'Volver a los datos de ejemplo' : 'Empezar en blanco', '<p>' + (modo === 'demo' ? 'Se borra lo que registraste y se cargan los datos de ejemplo.' : 'Se borra todo para que cargues tus propiedades.') + ' Si quieres conservar algo, descarga antes el respaldo.</p>', '<button class="btn sec" onclick="AQ.cerrar()">Cancelar</button><button class="btn danger" onclick="AQ.resetOk(\'' + modo + '\')">Sí, continuar</button>'); },
     resetOk(modo) { const t = S.tasa, tm = S.tasaModo; S = modo === 'demo' ? seed() : blank(); S.tasa = t; S.tasaModo = tm; generarCargos(); save(); cerrar(); uSel = null; location.hash = 'inicio'; go(); toast('Listo'); }
   };
