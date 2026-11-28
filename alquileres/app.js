@@ -210,6 +210,7 @@
   }
   function rerender() { const y = $('m').scrollTop, w = window.scrollY; go(); $('m').scrollTop = y; window.scrollTo(0, w); }
   window.addEventListener('hashchange', () => { go(); $('m').scrollTop = 0; window.scrollTo(0, 0); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawSt && !$('dlg').open) AQ.dibujoCancelar(); });
   function dlg(t, c, b) { const d = $('dlg'); d.innerHTML = '<div class="hd"><b>' + t + '</b><button class="x" aria-label="Cerrar" onclick="AQ.cerrar()">×</button></div><div class="bd">' + c + '</div><div class="ft">' + (b || '<button class="btn sec" onclick="AQ.cerrar()">Cerrar</button>') + '</div>'; if (!d.open) d.showModal(); }
   const cerrar = () => { if ($('dlg').open) $('dlg').close(); document.body.classList.remove('print-recibo'); };
   const V = {}, A = {};
@@ -238,7 +239,7 @@
   const porVencer = () => S.contratos.filter((c) => c.estado === 'activo' && dias(hoy(), c.fin) <= (S.aviso || 60)).sort((a, b) => (a.fin < b.fin ? -1 : 1));
 
   /* ---------- plano 2D y mapa satelital ---------- */
-  let editar = false, uSel = null, mapInst = null, mapLayers = {}, drawSt = null;
+  let editar = false, uSel = null, mapInst = null, mapLayers = {}, drawSt = null, pendingPoly = null;
   function areaPolyM2(pts) {
     if (!pts || pts.length < 3) return 0;
     const rad = Math.PI / 180;
@@ -259,37 +260,48 @@
     return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
   }
   function cleanupMap() { if (mapInst) { try { mapInst.remove(); } catch (e) { /* */ } mapInst = null; } mapLayers = {}; }
+  function textoGuiaDibujo() {
+    if (!drawSt) return '';
+    const n = drawSt.pts.length; const area = areaPolyM2(drawSt.pts);
+    const nom = drawSt.uId && unidad(drawSt.uId) ? esc(unidad(drawSt.uId).nombre) : '';
+    if (drawSt.ajustar && n >= 3) return '<b>Ajustando ' + nom + ' (~' + nf0.format(area) + ' m²):</b> arrastra cualquier esquina blanca o toca el mapa para sumar un punto.';
+    if (n === 0) return '<b>' + (nom ? 'Marcar ' + nom : 'Nuevo espacio') + ':</b> toca la primera esquina del techo o terreno sobre el mapa.';
+    if (n < 3) return '<b>Sigue marcando esquinas (' + n + ' de mín. 3):</b> puedes arrastrar un punto si quieres moverlo.';
+    return '<b>' + n + ' esquinas · ~' + nf0.format(area) + ' m²:</b> toca el 1.er punto dorado o «Guardar espacio» (arrastra puntos para afinar).';
+  }
   V.plano = () => {
     if (!S.props.length) return '<h1>Plano</h1><div class="card empty">Primero crea una propiedad en <a href="#inmuebles">Inmuebles</a>.</div>';
     const p = prop(S.propSel) || S.props[0]; S.propSel = p.id; if (!p.mapa) p.mapa = mapaBase();
     const r = resumen(p.id); const enMapa = !!p.mapa.activo;
     const sinPoly = S.unidades.filter((u) => u.prop === p.id && (!u.poly || u.poly.length < 3));
+    const conPoly = S.unidades.filter((u) => u.prop === p.id && u.poly && u.poly.length >= 3);
     const gmapsUrl = 'https://www.google.com/maps?q=' + p.mapa.lat + ',' + p.mapa.lng;
     let tools = '<div class="tool">' +
-      '<div class="seg"><button class="' + (!enMapa ? 'on' : '') + '" onclick="AQ.vistaMapa(false)">' + ico('layout-board') + ' Plano 2D</button><button id="b-mapa" class="' + (enMapa ? 'on' : '') + '" onclick="AQ.vistaMapa(true)">' + ico('map-2') + ' Mapa satelital</button></div>' +
-      '<div class="seg"><button class="' + (!editar ? 'on' : '') + '" onclick="AQ.modo(false)">' + ico('eye') + ' Ver</button><button id="b-editar" class="' + (editar ? 'on' : '') + '" onclick="AQ.modo(true)">' + ico('pencil') + ' Editar</button></div>';
-    if (!enMapa && editar) {
-      tools += '<button class="btn sm" id="b-addu" onclick="AQ.nuevaU()">' + ico('plus') + ' Agregar espacio</button><button class="btn sec sm" onclick="AQ.propDlg(\'' + p.id + '\')">Medidas del terreno</button><span class="hint">Arrastra para mover; la esquina oscura cambia el tamaño.</span>';
-    }
-    if (enMapa) {
-      tools += '<div class="seg"><button class="' + (p.mapa.capa !== 'calle' ? 'on' : '') + '" onclick="AQ.capaMapa(\'sat\')">Satélite</button><button class="' + (p.mapa.capa === 'calle' ? 'on' : '') + '" onclick="AQ.capaMapa(\'calle\')">Calles</button></div>' +
-        '<a class="btn sec sm" href="' + gmapsUrl + '" target="_blank" rel="noopener">' + ico('external-link') + ' Google Maps</a>';
-      if (editar && !drawSt) {
-        tools += '<button class="btn sm" id="b-draw-new" onclick="AQ.iniciarDibujo()">' + ico('polygon') + ' Dibujar nuevo espacio</button>';
+      '<div class="seg"><button class="' + (!enMapa ? 'on' : '') + '" onclick="AQ.vistaMapa(false)">' + ico('layout-board') + ' Plano 2D</button><button id="b-mapa" class="' + (enMapa ? 'on' : '') + '" onclick="AQ.vistaMapa(true)">' + ico('map-2') + ' Mapa satelital</button></div>';
+    if (!enMapa) {
+      tools += '<div class="seg"><button class="' + (!editar ? 'on' : '') + '" onclick="AQ.modo(false)">' + ico('eye') + ' Ver</button><button id="b-editar" class="' + (editar ? 'on' : '') + '" onclick="AQ.modo(true)">' + ico('pencil') + ' Editar</button></div>';
+      if (editar) tools += '<button class="btn sm" id="b-addu" onclick="AQ.nuevaU()">' + ico('plus') + ' Agregar espacio</button><button class="btn sec sm" onclick="AQ.propDlg(\'' + p.id + '\')">Medidas del terreno</button><span class="hint">Arrastra para mover; la esquina oscura cambia el tamaño.</span>';
+    } else {
+      tools += '<div class="seg"><button class="' + (p.mapa.capa !== 'calle' ? 'on' : '') + '" onclick="AQ.capaMapa(\'sat\')">Satélite</button><button class="' + (p.mapa.capa === 'calle' ? 'on' : '') + '" onclick="AQ.capaMapa(\'calle\')">Calles</button></div>';
+      if (!drawSt) {
+        tools += '<button class="btn sm" id="b-draw-new" onclick="AQ.iniciarDibujo()">' + ico('plus') + ' Marcar espacio</button>';
         if (sinPoly.length) {
-          tools += '<select class="inp" id="m-asig" style="width:auto;padding:6px 8px;font-size:13px" onchange="if(this.value)AQ.iniciarDibujo(this.value)"><option value="">Dibujar espacio existente…</option>' + sinPoly.map((u) => '<option value="' + u.id + '">' + esc(u.nombre) + '</option>').join('') + '</select>';
+          tools += '<select class="inp" id="m-asig" style="width:auto;padding:5px 8px;font-size:13px;min-height:36px" onchange="if(this.value)AQ.iniciarDibujo(this.value)"><option value="">Ubicar existente…</option>' + sinPoly.map((u) => '<option value="' + u.id + '">' + esc(u.nombre) + '</option>').join('') + '</select>';
         }
+        if (conPoly.length) tools += '<button class="btn sec sm" type="button" onclick="AQ.encuadrarMapa()">' + ico('focus-centered') + ' Encuadrar</button>';
       }
+      tools += '<a class="btn sec sm" href="' + gmapsUrl + '" target="_blank" rel="noopener">' + ico('external-link') + ' Google Maps</a>';
     }
     tools += '</div>';
     let mapaExtra = '';
-    if (enMapa && editar) {
-      mapaExtra += '<div class="mapa-bar"><input class="inp" id="m-q" placeholder="Buscar dirección o pegar link / coordenadas de Google Maps (ej.: 10.49, -66.85)" onkeydown="if(event.key===\'Enter\')AQ.buscarMapa()"><button class="btn sec sm" type="button" onclick="AQ.buscarMapa()">' + ico('search') + ' Ubicar</button><button class="btn sec sm" type="button" onclick="AQ.guardarVistaMapa()">' + ico('pin') + ' Guardar vista</button></div>';
+    if (enMapa && !drawSt) {
+      mapaExtra += '<div class="mapa-bar"><input class="inp" id="m-q" placeholder="Buscar ciudad, dirección o pegar link de Google Maps…" onkeydown="if(event.key===\'Enter\')AQ.buscarMapa()"><button class="btn sec sm" type="button" onclick="AQ.buscarMapa()">' + ico('search') + ' Buscar</button><button class="btn sec sm" type="button" onclick="AQ.miUbicacion()" title="Usar GPS de este equipo">' + ico('current-location') + ' Mi ubicación</button><button class="btn sec sm" type="button" onclick="AQ.guardarVistaMapa()" title="Guardar este zoom y centro como vista inicial">' + ico('pin') + ' Fijar vista</button></div>';
     }
     if (enMapa && drawSt) {
-      const targetU = drawSt.uId ? unidad(drawSt.uId) : null;
-      const area = areaPolyM2(drawSt.pts);
-      mapaExtra += '<div class="mapa-draw" id="draw-bar">' + ico('polygon') + ' <span><b>' + (targetU ? 'Dibujando ' + esc(targetU.nombre) : 'Dibujando nuevo espacio') + ':</b> toca las esquinas sobre el mapa (<span id="draw-n">' + drawSt.pts.length + '</span> puntos' + (area ? ' · ~' + nf0.format(area) + ' m²' : '') + ').</span><span class="sp"></span><button class="btn sec sm" type="button" onclick="AQ.dibujoDeshacer()">Deshacer</button><button class="btn sm" type="button" onclick="AQ.dibujoGuardar()">' + ico('check') + ' Terminar y guardar</button><button class="btn sec sm" type="button" onclick="AQ.dibujoCancelar()">Cancelar</button></div>';
+      mapaExtra += '<div class="mapa-draw" id="draw-bar">' + ico('polygon') + ' <span id="draw-msg">' + textoGuiaDibujo() + '</span><span class="sp"></span>' +
+        (drawSt.pts.length ? '<button class="btn sec sm" type="button" onclick="AQ.dibujoDeshacer()">Deshacer</button>' : '') +
+        '<button class="btn sm" id="b-draw-save" type="button" onclick="AQ.dibujoGuardar()">' + ico('check') + ' Guardar espacio</button>' +
+        '<button class="btn sec sm" type="button" onclick="AQ.dibujoCancelar()">Cancelar</button></div>';
     }
     return '<h1>Plano</h1><p class="sub">Toca un espacio para ver quién lo tiene, cuánto paga y si debe.</p><div class="props">' + S.props.map((x) => '<button class="' + (x.id === p.id ? 'on' : '') + '" onclick="AQ.verPlano(\'' + x.id + '\')">' + esc(x.nombre) + (x.mapa && x.mapa.activo ? ' ' + ico('map-pin') : '') + '</button>').join('') + '</div>' +
       '<div class="mini"><div><b>' + r.ocup + '/' + r.n + '</b><span>Alquilados (' + r.pct + '%)</span></div><div><b>' + usd(r.esperado) + '</b><span>Alquiler mensual</span></div><div><b style="color:' + (r.deuda > 0.005 ? 'var(--bad)' : 'inherit') + '">' + usd(r.deuda) + '</b><span>Deuda vencida</span></div><div><b>' + nf0.format(enMapa ? (r.m2 || p.w * p.h) : p.w * p.h) + ' m²</b><span>' + (enMapa ? 'Área en espacios' : 'Terreno (' + p.w + ' × ' + p.h + ' m)') + '</span></div></div>' +
@@ -306,11 +318,11 @@
       const e = estadoU(u); const c = activoDe(u.id); const fs = Math.min(fs0, u.w / 6.5, u.h / 3.2); const cx = u.x + u.w / 2, cy = u.y + u.h / 2;
       const t2 = c ? (inq(c.inq) || {}).nombre || '' : e === 'comun' ? '' : 'Libre'; const corto = t2.length > u.w / (fs * 0.55) ? t2.slice(0, Math.max(3, Math.floor(u.w / (fs * 0.55)) - 1)) + '…' : t2;
       return '<g class="u' + (u.id === uSel ? ' sel' : '') + '" data-u="' + u.id + '"><rect class="b" x="' + u.x + '" y="' + u.y + '" width="' + u.w + '" height="' + u.h + '" rx=".6" fill="' + COLOR[e] + '" stroke="' + BORDE[e] + '"' + (e === 'libre' ? ' stroke-dasharray="1.2 .8"' : '') + '/>' +
-        '<text x="' + cx + '" y="' + (cy - (t2 && u.h > fs * 3 ? fs * 0.35 : -fs * 0.35)) + '" font-size="' + fs + '" font-weight="600" text-anchor="middle" fill="#1E2618">' + esc(u.nombre) + '</text>' +
-        (t2 && u.h > fs * 3 ? '<text x="' + cx + '" y="' + (cy + fs * 1.05) + '" font-size="' + fs * 0.8 + '" text-anchor="middle" fill="' + (e === 'debe' ? '#A8322A' : '#5C6352') + '">' + esc(corto) + '</text>' : '') +
+        '<text x="' + cx + '" y="' + (cy - (t2 && u.h > fs * 3 ? fs * 0.35 : -fs * 0.35)) + '" font-size="' + fs + '" font-weight="600" text-anchor="middle" fill="#1B2118">' + esc(u.nombre) + '</text>' +
+        (t2 && u.h > fs * 3 ? '<text x="' + cx + '" y="' + (cy + fs * 1.05) + '" font-size="' + fs * 0.8 + '" text-anchor="middle" fill="' + (e === 'debe' ? '#B4322A' : '#63695F') + '">' + esc(corto) + '</text>' : '') +
         (editar ? '<rect class="hd" data-h="' + u.id + '" x="' + (u.x + u.w - 1.6) + '" y="' + (u.y + u.h - 1.6) + '" width="1.6" height="1.6" rx=".3"/>' : '') + '</g>';
     }).join('');
-    return '<svg id="svg" class="' + (editar ? 'edit' : '') + '" viewBox="-1 -1 ' + (p.w + 2) + ' ' + (p.h + 2) + '" role="img" aria-label="Plano de ' + esc(p.nombre) + '"><rect x="0" y="0" width="' + p.w + '" height="' + p.h + '" fill="#FAF8F3" stroke="#5C6352" stroke-width=".3" stroke-dasharray="1.5 1"/><g stroke="#DDD7C8" stroke-width=".08">' + g.join('') + '</g>' + cel + '</svg>';
+    return '<svg id="svg" class="' + (editar ? 'edit' : '') + '" viewBox="-1 -1 ' + (p.w + 2) + ' ' + (p.h + 2) + '" role="img" aria-label="Plano de ' + esc(p.nombre) + '"><rect x="0" y="0" width="' + p.w + '" height="' + p.h + '" fill="#FAF9F5" stroke="#63695F" stroke-width=".3" stroke-dasharray="1.5 1"/><g stroke="#E1E4DC" stroke-width=".08">' + g.join('') + '</g>' + cel + '</svg>';
   }
   function ficha(p) {
     const u = uSel && unidad(uSel); const r = resumen(p.id); const enMapa = p.mapa && p.mapa.activo;
@@ -327,28 +339,47 @@
         '<div class="row"><button class="btn" onclick="AQ.pago(\'' + c.id + '\')">' + ico('cash') + ' Registrar pago</button><button class="btn sec" onclick="AQ.cuenta(\'' + c.id + '\')">Estado de cuenta</button></div><div class="row"><button class="lnk" onclick="AQ.contratoDlg(\'' + c.id + '\')">Ver contrato</button>' + (d > 0.005 && i.tel ? '<button class="lnk" onclick="AQ.recordar(\'' + c.id + '\')">Recordarle por WhatsApp</button>' : '') + '</div>';
     } else if (e === 'libre') h += '<p>Este espacio está libre.' + (u.ref ? ' Precio de referencia: <b>' + usd(u.ref) + '</b> al mes.' : '') + '</p><button class="btn" onclick="AQ.contratoDlg(null,\'' + u.id + '\')">' + ico('file-plus') + ' Alquilarlo (nuevo contrato)</button>';
     if (enMapa) {
-      h += '<div class="row" style="margin-top:10px"><button class="btn sec sm" onclick="AQ.iniciarDibujo(\'' + u.id + '\')">' + ico('polygon') + ' ' + (tienePoly ? 'Redibujar en mapa' : 'Marcar en mapa') + '</button>' + (tienePoly ? '<button class="lnk" onclick="AQ.quitarPoly(\'' + u.id + '\')">Quitar del mapa</button>' : '') + '</div>';
+      h += '<div class="row" style="margin-top:10px">' +
+        (tienePoly ? '<button class="btn sec sm" onclick="AQ.ajustarPoly(\'' + u.id + '\')">' + ico('vector') + ' Ajustar esquinas</button><button class="btn sec sm" onclick="AQ.iniciarDibujo(\'' + u.id + '\')">' + ico('polygon') + ' Redibujar</button><button class="lnk" onclick="AQ.quitarPoly(\'' + u.id + '\')">Quitar del mapa</button>' : '<button class="btn sm" onclick="AQ.iniciarDibujo(\'' + u.id + '\')">' + ico('polygon') + ' Marcar en mapa</button>') +
+        '</div>';
     }
     h += '<details class="mas"' + (editar ? ' open' : '') + '><summary>Datos del espacio</summary><div class="form" style="margin-top:12px"><label class="f full">Nombre<input class="inp" id="u-n" value="' + esc(u.nombre) + '"></label><label class="f">Tipo' + sel('u-t', TIPOS, u.tipo) + '</label><label class="f">m²<input class="inp num" id="u-m2" inputmode="decimal" value="' + (u.m2 || '') + '"></label><label class="f">Ancho (m)<input class="inp num" id="u-w" inputmode="decimal" value="' + u.w + '"></label><label class="f">Largo (m)<input class="inp num" id="u-h" inputmode="decimal" value="' + u.h + '"></label><label class="f full">Precio de referencia ($/mes)<input class="inp num" id="u-ref" inputmode="decimal" value="' + (u.ref || '') + '"></label><label class="f full">Notas<textarea class="inp" id="u-no" rows="2">' + esc(u.notas || '') + '</textarea></label></div><div class="row" style="margin-top:12px"><button class="btn sec" onclick="AQ.guardaU(\'' + u.id + '\')">Guardar</button>' + (c ? '' : '<button class="btn danger" onclick="AQ.borraU(\'' + u.id + '\')">Quitar del plano</button>') + '</div></details>';
     return h;
   }
-  let drawGroup = null;
+  let drawGroup = null, drawPolyLayer = null, rubberLine = null;
+  function updateDrawShape() {
+    if (!mapInst || !drawSt) return;
+    const pts = drawSt.pts;
+    if (drawPolyLayer) {
+      if (pts.length >= 2) drawPolyLayer.setLatLngs(pts);
+      else { drawGroup.removeLayer(drawPolyLayer); drawPolyLayer = null; }
+    } else if (pts.length >= 2 && drawGroup) {
+      drawPolyLayer = L.polygon(pts, { color: '#B5923F', weight: 2.5, dashArray: '6 4', fillColor: '#D0AF63', fillOpacity: 0.32 }).addTo(drawGroup);
+    }
+    const msg = $('draw-msg');
+    if (msg) msg.innerHTML = textoGuiaDibujo();
+  }
   function renderDrawPreview() {
     if (!mapInst || !drawSt) return;
     if (drawGroup) { drawGroup.clearLayers(); } else { drawGroup = L.layerGroup().addTo(mapInst); }
+    drawPolyLayer = null; rubberLine = null;
     const pts = drawSt.pts;
     if (pts.length >= 2) {
-      L.polygon(pts, { color: '#B08D3C', weight: 2.5, dashArray: '6 4', fillColor: '#C9A75A', fillOpacity: 0.3 }).addTo(drawGroup);
+      drawPolyLayer = L.polygon(pts, { color: '#B5923F', weight: 2.5, dashArray: '6 4', fillColor: '#D0AF63', fillOpacity: 0.32 }).addTo(drawGroup);
     }
     pts.forEach((pt, idx) => {
-      const m = L.circleMarker(pt, { radius: idx === 0 && pts.length >= 3 ? 7 : 5, color: '#1E2618', weight: 2, fillColor: idx === 0 ? '#B08D3C' : '#FAF8F3', fillOpacity: 1 }).addTo(drawGroup);
-      if (idx === 0 && pts.length >= 3) m.on('click', (ev) => { L.DomEvent.stopPropagation(ev); AQ.dibujoGuardar(); });
+      const isFirst = idx === 0 && pts.length >= 3 && !drawSt.ajustar;
+      const ic = L.divIcon({ className: 'mapa-vtx' + (isFirst ? ' first' : ''), iconSize: isFirst ? [18, 18] : [14, 14], iconAnchor: isFirst ? [9, 9] : [7, 7] });
+      const mk = L.marker(pt, { icon: ic, draggable: true }).addTo(drawGroup);
+      mk.on('drag', (ev) => {
+        const ll = ev.target.getLatLng();
+        drawSt.pts[idx] = [+ll.lat.toFixed(6), +ll.lng.toFixed(6)];
+        updateDrawShape();
+      });
+      if (isFirst) mk.on('click', (ev) => { L.DomEvent.stopPropagation(ev); AQ.dibujoGuardar(); });
     });
-    const elN = $('draw-n');
-    if (elN) {
-      const area = areaPolyM2(pts);
-      elN.parentElement.innerHTML = '<b>' + (drawSt.uId && unidad(drawSt.uId) ? 'Dibujando ' + esc(unidad(drawSt.uId).nombre) : 'Dibujando nuevo espacio') + ':</b> toca las esquinas sobre el mapa (<span id="draw-n">' + pts.length + '</span> puntos' + (area ? ' · ~' + nf0.format(area) + ' m²' : '') + ').';
-    }
+    const msg = $('draw-msg');
+    if (msg) msg.innerHTML = textoGuiaDibujo();
   }
   function mountMap(p) {
     cleanupMap();
@@ -367,7 +398,7 @@
       if (drawSt && drawSt.uId === u.id) return;
       const e = estadoU(u); const c = activoDe(u.id); const seld = u.id === uSel;
       const poly = L.polygon(u.poly, {
-        color: seld ? '#1E2618' : BORDE[e],
+        color: seld ? '#1B2118' : BORDE[e],
         weight: seld ? 3.5 : 2,
         dashArray: e === 'libre' ? '6 4' : null,
         fillColor: COLOR[e],
@@ -376,11 +407,9 @@
       const t2 = c ? ((inq(c.inq) || {}).nombre || '').split(',')[0] : e === 'comun' ? '' : 'Libre';
       const corto = t2.length > 20 ? t2.slice(0, 19) + '…' : t2;
       poly.bindTooltip('<span>' + esc(u.nombre) + (corto ? '<small>' + esc(corto) + '</small>' : '') + '</span>', { permanent: true, interactive: true, direction: 'center', className: 'mapa-lbl ' + e });
-      poly.on('click', (ev) => {
-        if (drawSt) return;
-        L.DomEvent.stopPropagation(ev);
-        AQ.selU(u.id);
-      });
+      const selectFn = (ev) => { if (drawSt) return; if (ev) L.DomEvent.stopPropagation(ev); AQ.selU(u.id); };
+      poly.on('click', selectFn);
+      const tt = poly.getTooltip(); if (tt) tt.on('click', selectFn);
       mapLayers[u.id] = poly;
     });
     if (drawSt) {
@@ -389,6 +418,13 @@
       m.on('click', (ev) => {
         drawSt.pts.push([+ev.latlng.lat.toFixed(6), +ev.latlng.lng.toFixed(6)]);
         renderDrawPreview();
+      });
+      m.on('mousemove', (ev) => {
+        if (!drawSt || !drawSt.pts.length || drawSt.ajustar || !drawGroup) return;
+        const last = drawSt.pts[drawSt.pts.length - 1];
+        const cur = [ev.latlng.lat, ev.latlng.lng];
+        if (rubberLine) rubberLine.setLatLngs([last, cur]);
+        else rubberLine = L.polyline([last, cur], { color: '#D0AF63', weight: 2, dashArray: '4 4', interactive: false }).addTo(drawGroup);
       });
     }
     setTimeout(() => { if (mapInst === m) m.invalidateSize(); }, 120);
@@ -533,17 +569,32 @@
       uSel = id; const p = prop(S.propSel);
       if ($('ficha')) $('ficha').innerHTML = ficha(p);
       document.querySelectorAll('#svg .u').forEach((g) => g.classList.toggle('sel', g.dataset.u === id));
-      Object.keys(mapLayers).forEach((k) => { const u = unidad(k); if (!u) return; const e = estadoU(u); mapLayers[k].setStyle({ color: k === id ? '#1E2618' : BORDE[e], weight: k === id ? 3.5 : 2 }); });
+      Object.keys(mapLayers).forEach((k) => { const u = unidad(k); if (!u) return; const e = estadoU(u); mapLayers[k].setStyle({ color: k === id ? '#1B2118' : BORDE[e], weight: k === id ? 3.5 : 2 }); });
       if (id && mapLayers[id] && mapInst) { try { mapInst.panTo(mapLayers[id].getBounds().getCenter()); } catch (e) { /* */ } }
       if (id && innerWidth <= 1100 && $('ficha')) $('ficha').scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
     modo(e) { editar = e; if (!e) drawSt = null; rerender(); },
     vistaMapa(on) { const p = prop(S.propSel); if (!p.mapa) p.mapa = mapaBase(); p.mapa.activo = !!on; drawSt = null; save(); rerender(); },
     capaMapa(c) { const p = prop(S.propSel); if (!p.mapa) p.mapa = mapaBase(); if (mapInst) { const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom(); } p.mapa.capa = c; save(); rerender(); },
+    encuadrarMapa() {
+      const p = prop(S.propSel); if (!mapInst) return;
+      const pts = S.unidades.filter((u) => u.prop === p.id && u.poly && u.poly.length >= 3).flatMap((u) => u.poly);
+      if (pts.length) mapInst.fitBounds(pts, { padding: [36, 36], maxZoom: 19 });
+    },
+    miUbicacion() {
+      if (!navigator.geolocation) return toast('Este navegador no permite leer la ubicación GPS', true);
+      toast('Obteniendo tu ubicación…');
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const p = prop(S.propSel); const lat = +pos.coords.latitude.toFixed(6), lng = +pos.coords.longitude.toFixed(6);
+        p.mapa.lat = lat; p.mapa.lng = lng; p.mapa.zoom = 18; save();
+        if (mapInst) mapInst.setView([lat, lng], 18);
+        toast('Ubicado en tu posición actual');
+      }, () => toast('Activa el permiso de ubicación o escribe la dirección arriba', true), { enableHighAccuracy: true, timeout: 8000 });
+    },
     guardarVistaMapa() {
       const p = prop(S.propSel); if (!mapInst) return;
       const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom();
-      save(); toast('Ubicación guardada (' + p.mapa.lat.toFixed(4) + ', ' + p.mapa.lng.toFixed(4) + ')');
+      save(); toast('Vista inicial guardada');
     },
     async buscarMapa() {
       const el = $('m-q'); const q = el ? el.value.trim() : ''; if (!q) return toast('Escribe una dirección o pega un link de Google Maps', true);
@@ -566,27 +617,49 @@
     },
     iniciarDibujo(uId) {
       const p = prop(S.propSel); if (mapInst) { const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom(); }
-      editar = true; drawSt = { uId: uId || null, pts: [] }; save(); rerender();
+      drawSt = { uId: uId || null, pts: [], ajustar: false }; save(); rerender();
+    },
+    ajustarPoly(uId) {
+      const u = unidad(uId); if (!u || !u.poly || u.poly.length < 3) return;
+      const p = prop(S.propSel); if (mapInst) { const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom(); }
+      uSel = uId; drawSt = { uId, pts: u.poly.map((pt) => [pt[0], pt[1]]), ajustar: true }; save(); rerender();
     },
     dibujoDeshacer() { if (!drawSt || !drawSt.pts.length) return; drawSt.pts.pop(); renderDrawPreview(); },
     dibujoCancelar() { drawSt = null; rerender(); },
     dibujoGuardar() {
-      if (!drawSt || drawSt.pts.length < 3) return toast('Marca al menos 3 esquinas en el mapa', true);
+      if (!drawSt || drawSt.pts.length < 3) return toast('Marca al menos 3 esquinas sobre el mapa', true);
       const p = prop(S.propSel); const pts = drawSt.pts.slice(); const m2 = areaPolyM2(pts);
       if (mapInst) { const ct = mapInst.getCenter(); p.mapa.lat = +ct.lat.toFixed(6); p.mapa.lng = +ct.lng.toFixed(6); p.mapa.zoom = mapInst.getZoom(); }
-      let u = drawSt.uId ? unidad(drawSt.uId) : null;
-      if (!u) {
-        const us = S.unidades.filter((x) => x.prop === p.id);
-        const n = us.length + 1;
-        const lado = Math.max(4, Math.round(Math.sqrt(m2 || 64)));
-        u = { id: uid(), prop: p.id, nombre: 'Espacio ' + n, tipo: p.tipo === 'Terreno' ? 'Terreno' : 'Local', x: 0, y: 0, w: Math.min(lado, p.w), h: Math.min(lado, p.h), m2, ref: 0, notas: '', poly: pts };
-        S.unidades.push(u);
-      } else {
-        u.poly = pts;
+      if (drawSt.uId && unidad(drawSt.uId)) {
+        const u = unidad(drawSt.uId); u.poly = pts;
         if (u.tipo !== 'Área común' && m2 > 0) u.m2 = m2;
+        uSel = u.id; drawSt = null; save(); rerender();
+        return toast('Espacio actualizado (~' + nf0.format(m2) + ' m²)');
       }
-      uSel = u.id; drawSt = null; save(); rerender();
-      toast('Espacio marcado en el mapa (~' + nf0.format(m2) + ' m²)');
+      pendingPoly = { propId: p.id, pts, m2 };
+      const us = S.unidades.filter((x) => x.prop === p.id);
+      const defTipo = p.tipo === 'Terreno' ? 'Terreno' : p.tipo === 'Galpón' ? 'Galpón' : 'Local';
+      const sugNom = defTipo + ' ' + (us.filter((x) => x.tipo === defTipo).length + 1);
+      dlg('Nuevo espacio en el mapa',
+        '<div class="form"><label class="f full">Nombre del espacio<input class="inp" id="nm-n" value="' + esc(sugNom) + '"></label>' +
+        '<label class="f">Tipo' + sel('nm-t', TIPOS, defTipo) + '</label>' +
+        '<label class="f">Área calculada (m²)<input class="inp num" id="nm-m2" inputmode="decimal" value="' + (m2 || '') + '"></label>' +
+        '<label class="f full">Alquiler mensual de referencia ($, opcional)<input class="inp num" id="nm-ref" inputmode="decimal" placeholder="Ej.: 600"></label></div>' +
+        '<p class="hint">Área medida automáticamente según el polígono dibujado en el satélite.</p>',
+        '<button class="btn sec" onclick="AQ.cerrar()">Volver al dibujo</button><button class="btn sec" onclick="AQ.guardarNuevoMapa(true)">Guardar y alquilar</button><button class="btn" id="nm-ok" onclick="AQ.guardarNuevoMapa(false)">' + ico('check') + ' Guardar espacio</button>');
+      setTimeout(() => { const el = $('nm-n'); if (el) { el.focus(); el.select(); } }, 50);
+    },
+    guardarNuevoMapa(alquilar) {
+      if (!pendingPoly) return cerrar();
+      const p = prop(pendingPoly.propId); const nom = ($('nm-n').value || '').trim() || 'Espacio'; const tipo = $('nm-t').value;
+      const m2 = tipo === 'Área común' ? 0 : (num($('nm-m2').value) || pendingPoly.m2 || 0);
+      const ref = num($('nm-ref').value) || 0;
+      const lado = Math.max(4, Math.round(Math.sqrt(m2 || 64)));
+      const u = { id: uid(), prop: p.id, nombre: nom, tipo, x: 0, y: 0, w: Math.min(lado, p.w), h: Math.min(lado, p.h), m2, ref, notas: '', poly: pendingPoly.pts };
+      S.unidades.push(u); uSel = u.id; drawSt = null; pendingPoly = null;
+      save(); cerrar(); rerender();
+      if (alquilar && tipo !== 'Área común') AQ.contratoDlg(null, u.id);
+      else toast('Espacio guardado en el mapa');
     },
     quitarPoly(id) { const u = unidad(id); if (!u) return; delete u.poly; save(); rerender(); toast('Polígono quitado del mapa'); },
     nuevaU() {
@@ -599,16 +672,21 @@
     guardaU(id) { const u = unidad(id); const p = prop(u.prop); u.nombre = $('u-n').value.trim() || u.nombre; u.tipo = $('u-t').value; const w = num($('u-w').value), h = num($('u-h').value); if (w > 0) u.w = Math.min(w, p.w - u.x); if (h > 0) u.h = Math.min(h, p.h - u.y); const m2 = num($('u-m2').value); u.m2 = u.tipo === 'Área común' ? 0 : m2 > 0 ? m2 : r2(u.w * u.h); u.ref = num($('u-ref').value) || 0; u.notas = $('u-no').value; save(); rerender(); toast('Guardado'); },
     borraU(id) { if (S.contratos.some((c) => c.unidad === id)) return toast('Tiene contratos: no se puede quitar', true); S.unidades = S.unidades.filter((u) => u.id !== id); uSel = null; save(); rerender(); toast('Quitado'); },
     propDlg(id) {
-      const p = id ? prop(id) : { nombre: '', dir: '', tipo: 'Terreno con locales', w: 60, h: 40 };
-      dlg(id ? 'Editar propiedad' : 'Nueva propiedad', '<div class="form"><label class="f full">Nombre<input class="inp" id="p-n" value="' + esc(p.nombre) + '" placeholder="Ej.: Terreno de la avenida"></label><label class="f full">Dirección<input class="inp" id="p-d" value="' + esc(p.dir || '') + '"></label><label class="f full">Tipo' + sel('p-t', ['Terreno con locales', 'Terreno', 'Edificio', 'Centro comercial', 'Galpón', 'Casa', 'Otro'], p.tipo) + '</label><label class="f">Ancho del terreno (m)<input class="inp num" id="p-w" inputmode="decimal" value="' + p.w + '"></label><label class="f">Largo del terreno (m)<input class="inp num" id="p-h" inputmode="decimal" value="' + p.h + '"></label></div><p class="hint">Las medidas son para dibujar el plano; pueden ser aproximadas.</p>',
+      const p = id ? prop(id) : { nombre: '', dir: '', tipo: 'Terreno con locales', w: 60, h: 40, mapa: { activo: true } };
+      const usaMapa = p.mapa ? !!p.mapa.activo : false;
+      dlg(id ? 'Editar propiedad' : 'Nueva propiedad', '<div class="form"><label class="f full">Nombre<input class="inp" id="p-n" value="' + esc(p.nombre) + '" placeholder="Ej.: Galpones Zona Industrial"></label><label class="f full">Dirección<input class="inp" id="p-d" value="' + esc(p.dir || '') + '"></label><label class="f">Tipo' + sel('p-t', ['Terreno con locales', 'Terreno', 'Edificio', 'Centro comercial', 'Galpón', 'Casa', 'Otro'], p.tipo) + '</label><label class="f">Vista principal' + sel('p-vm', [['mapa', 'Mapa satelital (terrenos / galpones)'], ['plano', 'Plano 2D (edificios / pisos)']], usaMapa ? 'mapa' : 'plano') + '</label><label class="f full">Link o coordenadas de Google Maps (opcional)<input class="inp" id="p-gm" placeholder="Pega el link de Google Maps o ej.: 10.4910, -66.8540"></label><label class="f">Ancho plano 2D (m)<input class="inp num" id="p-w" inputmode="decimal" value="' + p.w + '"></label><label class="f">Largo plano 2D (m)<input class="inp num" id="p-h" inputmode="decimal" value="' + p.h + '"></label></div><p class="hint">En Mapa satelital puedes buscar la dirección y dibujar cada local o galpón directamente sobre el techo.</p>',
         '<button class="btn sec" onclick="AQ.cerrar()">Cancelar</button>' + (id && !S.unidades.some((u) => u.prop === id) ? '<button class="btn danger" onclick="AQ.borraP(\'' + id + '\')">Borrar</button>' : '') + '<button class="btn" onclick="AQ.guardaP(' + (id ? '\'' + id + '\'' : '') + ')">Guardar</button>');
     },
     guardaP(id) {
-      const n = $('p-n').value.trim(); if (!n) return toast('Ponle un nombre', true); const w = num($('p-w').value), h = num($('p-h').value); if (!(w > 0 && h > 0)) return toast('Escribe las medidas del terreno', true);
+      const n = $('p-n').value.trim(); if (!n) return toast('Ponle un nombre', true); const w = num($('p-w').value) || 60, h = num($('p-h').value) || 40;
       let p = id && prop(id); if (!p) { p = { id: uid(), condo: condoBase(), mapa: mapaBase() }; S.props.push(p); S.propSel = p.id; }
+      if (!p.mapa) p.mapa = mapaBase();
+      p.mapa.activo = $('p-vm') ? $('p-vm').value === 'mapa' : p.mapa.activo;
+      const gm = $('p-gm') ? parseCoords($('p-gm').value) : null;
+      if (gm) { p.mapa.lat = +gm[0].toFixed(6); p.mapa.lng = +gm[1].toFixed(6); p.mapa.zoom = 18; }
       const us = S.unidades.filter((u) => u.prop === p.id); const minW = Math.max(0, ...us.map((u) => u.x + u.w)), minH = Math.max(0, ...us.map((u) => u.y + u.h));
       Object.assign(p, { nombre: n, dir: $('p-d').value.trim(), tipo: $('p-t').value, w: Math.max(w, minW), h: Math.max(h, minH) });
-      save(); cerrar(); if (!id) { editar = true; location.hash = 'plano'; } rerender(); toast(id ? 'Guardado' : 'Propiedad creada: agrega sus espacios');
+      save(); cerrar(); if (!id) { if (!p.mapa.activo) editar = true; location.hash = 'plano'; } rerender(); toast(id ? 'Guardado' : 'Propiedad creada: ubica o marca sus espacios');
     },
     borraP(id) { S.props = S.props.filter((p) => p.id !== id); S.propSel = S.props[0] ? S.props[0].id : null; save(); cerrar(); rerender(); },
     inqDlg(id, alGuardar) {

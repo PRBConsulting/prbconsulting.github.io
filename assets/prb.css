@@ -1,14 +1,13 @@
 /* PRB Consulting · estilos compartidos de las apps
-   Marca v2 (nov 2026): piedra cálida, blanco y marfil (80%) · oliva como acento (12%) · dorado y estados (8%).
-   Tipografía moderna sans-serif: Plus Jakarta Sans en títulos, Inter en cuerpo, tablas y cifras tabulares.
-   Espacios múltiplos de 3 (6, 12, 18, 24, 36, 48) y 3 radios (6, 12, 18). */
+   Marca v2.1 (nov 2026): marfil y blanco (78%) · presencia oliva sutil en superficies suaves, íconos y acento (14%) · dorado y estados (8%).
+   Tipografía moderna sans-serif: Plus Jakarta Sans en títulos, Inter en cuerpo, tablas y cifras tabulares. */
 :root{
-  --marfil:#FAF9F6;--blanco:#FFFFFF;--tinta:#18181B;--texto-2:#6E6D68;--linea:#E5E2DA;
-  --oliva:#2F3E28;--oliva-hover:#24301E;--oliva-suave:#F0F3EC;
+  --marfil:#FAF9F5;--blanco:#FFFFFF;--tinta:#1B2118;--texto-2:#63695F;--linea:#E1E4DC;
+  --oliva:#2F3E28;--oliva-hover:#24301E;--oliva-suave:#ECF1E8;--oliva-borde:#D3DDD0;
   --dorado:#B5923F;--dorado-claro:#D0AF63;--dorado-texto:#856620;--dorado-suave:#F6EED9;
   /* nombres heredados que usan las apps */
-  --bg:var(--marfil);--card:var(--blanco);--ink:var(--tinta);--mut:var(--texto-2);--line:var(--linea);--soft:#F4F2ED;
-  --brand:var(--oliva);--brand2:#1C1C1F;--gold:var(--dorado);--acc:var(--oliva);--acc-ink:#FFFFFF;
+  --bg:var(--marfil);--card:var(--blanco);--ink:var(--tinta);--mut:var(--texto-2);--line:var(--linea);--soft:#F3F5F0;
+  --brand:var(--oliva);--brand2:#212B1E;--gold:var(--dorado);--acc:var(--oliva);--acc-ink:#FFFFFF;
   --ok:#1E7A50;--ok-bg:#E6F4EC;--warn:#8A5A00;--warn-bg:#FBF0D9;--bad:#B4322A;--bad-bg:#FCE9E7;
   --r:12px;--r-s:6px;--r-l:18px;
   --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
@@ -25,7 +24,7 @@ a{color:inherit}
 :focus-visible{outline:2px solid var(--dorado-texto);outline-offset:2px}
 
 /* Barra de marca */
-.prb-bar{display:flex;align-items:center;gap:12px;background:var(--blanco);color:var(--tinta);border-bottom:1px solid var(--line);padding:9px 18px;font-size:13px}
+.prb-bar{display:flex;align-items:center;gap:12px;background:var(--blanco);color:var(--tinta);border-top:3px solid var(--oliva);border-bottom:1px solid var(--line);padding:8px 18px;font-size:13px}
 .prb-bar img{height:22px;width:auto}
 .prb-bar b{font:700 16px var(--disp);letter-spacing:-.02em}
 .prb-bar .sp{flex:1}
@@ -33,20 +32,20 @@ a{color:inherit}
 .prb-bar a:hover{color:var(--tinta)}
 .prb-bar a:has(b){color:var(--tinta)}
 .prb-bar .show-m{display:none}
-.prb-bar .demo{background:var(--soft);color:var(--mut);border-radius:var(--r-s);padding:4px 10px;white-space:nowrap;font-size:12px}
+.prb-bar .demo{background:var(--oliva-suave);color:var(--oliva);border:1px solid var(--oliva-borde);border-radius:var(--r-s);padding:4px 10px;white-space:nowrap;font-size:12px;font-weight:500}
 
-/* Estructura de app · menú lateral claro y limpio (menos verde) */
-.app{display:flex;min-height:calc(100vh - 44px)}
+/* Estructura de app · menú lateral claro con acento oliva sutil */
+.app{display:flex;min-height:calc(100vh - 46px)}
 .side{width:228px;background:var(--blanco);color:var(--mut);border-right:1px solid var(--line);padding:18px 12px;flex:none}
 .side .brand{color:var(--tinta);font:700 19px/1.15 var(--disp);letter-spacing:-.02em;padding:4px 12px 15px;border-bottom:1px solid var(--line);margin-bottom:6px}
 .side .brand small{display:block;font:400 12.5px var(--font);color:var(--mut);margin-top:3px;letter-spacing:0}
-.side .grp{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dorado-texto);margin:15px 12px 6px}
-.side button{display:flex;gap:9px;align-items:center;width:100%;text-align:left;background:none;border:0;color:var(--tinta);padding:9px 12px;border-radius:var(--r-s);cursor:pointer;margin:2px 0;font-size:14px;font-weight:500;transition:background-color .12s}
+.side .grp{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--oliva);opacity:.78;margin:15px 12px 6px}
+.side button{display:flex;gap:9px;align-items:center;width:100%;text-align:left;background:none;border:0;color:var(--tinta);padding:9px 12px;border-radius:var(--r-s);cursor:pointer;margin:2px 0;font-size:14px;font-weight:500;transition:background-color .12s,color .12s}
 .side button .ti{color:var(--mut)}
 .side button:hover{background:var(--soft)}
-.side button.on{background:var(--soft);color:var(--tinta);font-weight:600;box-shadow:inset 3px 0 0 var(--oliva)}
+.side button.on{background:var(--oliva-suave);color:var(--oliva);font-weight:600;box-shadow:inset 3px 0 0 var(--oliva)}
 .side button.on .ti{color:var(--oliva)}
-.side .tasa{margin:18px 6px 0;padding:12px;border-radius:var(--r);background:var(--soft);border:1px solid var(--line);font-size:12.5px;color:var(--mut)}
+.side .tasa{margin:18px 6px 0;padding:12px;border-radius:var(--r);background:var(--oliva-suave);border:1px solid var(--oliva-borde);font-size:12.5px;color:var(--mut)}
 .side .tasa b{display:block;color:var(--tinta);font-size:15px;margin-top:2px}
 .side .tasa .lnk{color:var(--oliva)!important;font-size:12.5px}
 main{flex:1;padding:24px 30px 60px;min-width:0}
@@ -105,10 +104,10 @@ label.f{display:grid;gap:6px;font-size:13.5px;color:var(--mut);font-weight:600}
 /* Menús de botones grandes (¿Qué quieres hacer?) */
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin:6px 0 18px}
 .tile{display:flex;gap:12px;align-items:flex-start;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);padding:16px;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,background-color .15s}
-.tile:hover{border-color:var(--dorado);background:#FFFEFC}
-.tile .ic{flex:0 0 40px;height:40px;border-radius:var(--r);background:var(--soft);color:var(--tinta);display:grid;place-items:center;font-size:20px}
+.tile:hover{border-color:var(--oliva-borde);background:#FFFEFC}
+.tile .ic{flex:0 0 40px;height:40px;border-radius:var(--r);background:var(--oliva-suave);color:var(--oliva);display:grid;place-items:center;font-size:20px}
 .tile b{display:block;font-size:15.5px;font-weight:600;font-family:var(--disp);margin-bottom:2px}.tile span{color:var(--mut);font-size:13.5px;line-height:1.38}
-.tile .bd{display:inline-block;margin-top:6px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:var(--r-s);background:var(--soft);color:var(--tinta)}
+.tile .bd{display:inline-block;margin-top:6px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:var(--r-s);background:var(--oliva-suave);color:var(--oliva)}
 .tile .bd.w{background:var(--dorado-suave);color:var(--tinta)}.tile .bd.b{background:var(--bad-bg);color:var(--bad)}
 .tile.att{background:var(--dorado-suave);border-color:#E7D4A6}
 .tile.att .ic{background:var(--blanco);color:var(--dorado-texto)}
@@ -210,7 +209,7 @@ table.calc td.r{white-space:nowrap;padding-left:12px}
 .prb-lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:none;background:var(--blanco)}
 .prb-lang button{border:0;background:transparent;font:600 12px var(--font);color:var(--mut);padding:5px 9px;cursor:pointer;white-space:nowrap}
 .prb-lang button+button{border-left:1px solid var(--line)}
-.prb-lang button.on{background:var(--tinta);color:#fff}
+.prb-lang button.on{background:var(--oliva);color:#fff}
 .hero .prb-lang{margin-top:18px}
 html[lang="en"] .bs{display:none!important}
 @media (max-width:640px){.prb-bar .demo{display:none}.prb-lang button{padding:4px 7px;font-size:11px}}
