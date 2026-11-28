@@ -314,7 +314,7 @@
     return '<h1>Plano</h1><p class="sub">Toca un espacio para ver quién lo tiene, cuánto paga y si debe.</p><div class="props">' + S.props.map((x) => '<button class="' + (x.id === p.id ? 'on' : '') + '" onclick="AQ.verPlano(\'' + x.id + '\')">' + esc(x.nombre) + (x.mapa && x.mapa.activo ? ' ' + ico('map-pin') : '') + '</button>').join('') + '</div>' +
       '<div class="mini"><div><b>' + r.ocup + '/' + r.n + '</b><span>Alquilados (' + r.pct + '%)</span></div><div><b>' + usd(r.esperado) + '</b><span>Alquiler mensual</span></div><div><b style="color:' + (r.deuda > 0.005 ? 'var(--bad)' : 'inherit') + '">' + usd(r.deuda) + '</b><span>Deuda vencida</span></div><div><b>' + nf0.format(enMapa ? (r.m2 || p.w * p.h) : p.w * p.h) + ' m²</b><span>' + (enMapa ? 'Área en espacios' : 'Terreno (' + p.w + ' × ' + p.h + ' m)') + '</span></div></div>' +
       '<div class="plano-w"><div class="plano">' + tools + mapaExtra +
-      (enMapa ? '<div id="mapa" class="mapa-box' + (drawSt ? ' drawing' : '') + '" aria-label="Mapa satelital de ' + esc(p.nombre) + '"></div>' : svgPlano(p)) +
+      (enMapa ? '<div id="mapa" class="mapa-box' + (drawSt ? ' drawing' : '') + '" aria-label="' + (EN ? 'Satellite map of ' : 'Mapa satelital de ') + esc(p.nombre) + '"></div>' : svgPlano(p)) +
       '<div class="ley">' + ['aldia', 'debe', 'vence', 'libre', 'comun'].map((k) => '<span><i style="background:' + COLOR[k] + ';border-color:' + BORDE[k] + '"></i>' + ETIQ[k] + '</span>').join('') + '</div></div><div class="ficha card" id="ficha">' + ficha(p) + '</div></div>';
   };
   function svgPlano(p) {
@@ -330,7 +330,7 @@
         (t2 && u.h > fs * 3 ? '<text x="' + cx + '" y="' + (cy + fs * 1.05) + '" font-size="' + fs * 0.8 + '" text-anchor="middle" fill="' + (e === 'debe' ? '#B4322A' : '#63695F') + '">' + esc(corto) + '</text>' : '') +
         (editar ? '<rect class="hd" data-h="' + u.id + '" x="' + (u.x + u.w - 1.6) + '" y="' + (u.y + u.h - 1.6) + '" width="1.6" height="1.6" rx=".3"/>' : '') + '</g>';
     }).join('');
-    return '<svg id="svg" class="' + (editar ? 'edit' : '') + '" viewBox="-1 -1 ' + (p.w + 2) + ' ' + (p.h + 2) + '" role="img" aria-label="Plano de ' + esc(p.nombre) + '"><rect x="0" y="0" width="' + p.w + '" height="' + p.h + '" fill="#FAF9F5" stroke="#63695F" stroke-width=".3" stroke-dasharray="1.5 1"/><g stroke="#E1E4DC" stroke-width=".08">' + g.join('') + '</g>' + cel + '</svg>';
+    return '<svg id="svg" class="' + (editar ? 'edit' : '') + '" viewBox="-1 -1 ' + (p.w + 2) + ' ' + (p.h + 2) + '" role="img" aria-label="' + (EN ? 'Floor plan of ' : 'Plano de ') + esc(p.nombre) + '"><rect x="0" y="0" width="' + p.w + '" height="' + p.h + '" fill="#FAF9F5" stroke="#63695F" stroke-width=".3" stroke-dasharray="1.5 1"/><g stroke="#E1E4DC" stroke-width=".08">' + g.join('') + '</g>' + cel + '</svg>';
   }
   function ficha(p) {
     const u = uSel && unidad(uSel); const r = resumen(p.id); const enMapa = p.mapa && p.mapa.activo;
